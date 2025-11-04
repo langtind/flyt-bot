@@ -159,6 +159,24 @@ wheels = [
 ]
 
 [[package]]
+name = "exchangerateapi"
+version = "0.1.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/c0/c3/c9883308525a1ea03a5db4db8f4df16e28235c48ee7093579a48e8611230/ExchangeRateApi-0.1.0.tar.gz", hash = "sha256:94ce3438939ce59c4e52ea66188b1f24e0baaf5f6fa6687490e0b3471cd78568", size = 12248, upload-time = "2022-01-01T07:57:30.058Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/77/a7/dda61ed9b6b2f322a9a8cfdf3ca791314d502cff7bd890943f697511b206/ExchangeRateApi-0.1.0-py3-none-any.whl", hash = "sha256:965daf39d87945c97b5d0a7838ffd8c58e7b118c8e734e9049210b356c96e9fb", size = 25315, upload-time = "2022-01-01T07:56:48.408Z" },
+]
+
+[[package]]
+name = "exchangerateapi-python"
+version = "0.1.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/04/9d/3595e1e0e989b328cf1c9f5fb9310cc8fac287c17b707807100a682c21c0/exchangerateapi_python-0.1.0.tar.gz", hash = "sha256:f4e78ca11786b9d0fceffa6e7d1975e86fbcd9deb10ca2de1c28486f6a03286c", size = 3120, upload-time = "2025-10-22T08:56:36.92Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/18/8e/6a82446927bc0bf9a5f56f11e84815661fc5265b8fa1129b72a0a9bf8558/exchangerateapi_python-0.1.0-py3-none-any.whl", hash = "sha256:6dc53abe781030281ab39a05851aea866adf324fd4bb5e54592296d7081c0b63", size = 3625, upload-time = "2025-10-22T08:56:35.939Z" },
+]
+
+[[package]]
 name = "fastapi"
 version = "0.121.0"
 source = { registry = "https://pypi.org/simple" }
@@ -963,6 +981,8 @@ name = "reiseregning-agent"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "exchangerateapi" },
+    { name = "exchangerateapi-python" },
     { name = "fastapi" },
     { name = "httpx" },
     { name = "langchain" },
@@ -990,6 +1010,8 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "exchangerateapi", specifier = ">=0.1.0" },
+    { name = "exchangerateapi-python", specifier = ">=0.1.0" },
     { name = "fastapi", specifier = ">=0.115.0" },
     { name = "httpx", specifier = ">=0.28.0" },
     { name = "langchain", specifier = ">=1.0.0" },

@@ -13,6 +13,8 @@ dependencies = [
     "httpx>=0.28.0",
     "python-dotenv>=1.0.0",
     "langgraph-checkpoint-sqlite>=3.0.0",
+    "exchangerateapi>=0.1.0",
+    "exchangerateapi-python>=0.1.0",
 ]
 
 [project.optional-dependencies]

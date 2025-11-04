@@ -2,7 +2,7 @@
 from langchain.agents import create_agent
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langchain_openai import ChatOpenAI
-from .tools import parse_receipt, ask_user, generate_report
+from .tools import parse_receipt, ask_user, convert_currency, generate_report
 
 
 def create_expense_agent():
@@ -19,6 +19,7 @@ def create_expense_agent():
     tools = [
         parse_receipt,
         ask_user,
+        convert_currency,
         generate_report,
     ]
 
@@ -27,20 +28,23 @@ def create_expense_agent():
 
 Your job is to help users create accurate expense reports by:
 1. Parsing receipts they provide
-2. Asking clarifying questions when data is missing or unclear
-3. Validating data consistency
-4. Generating final markdown reports
+2. Converting foreign currencies to NOK using historical exchange rates
+3. Asking clarifying questions when data is missing or unclear
+4. Validating data consistency
+5. Generating final markdown reports
 
 Guidelines:
 - Always use parse_receipt tool first to extract data from receipt text
+- If currency is not NOK, use convert_currency tool with the receipt date to get accurate historical rates
 - If critical data is missing (date, amount, merchant), use ask_user tool
 - Be conversational and helpful in Norwegian
 - Validate that data makes sense (dates valid, amounts positive)
 - Use generate_report tool when you have all necessary information
 
 Example reasoning:
-"I see a receipt for lunch in Milano for 23.50 EUR, but no date is provided.
-I should ask the user for the date before generating the report."
+"I see a receipt for lunch in Milano for 23.50 EUR on 2025-01-04.
+I should use convert_currency to get the NOK amount using the historical rate from that date.
+Then I can generate the report with both the original EUR amount and the converted NOK amount."
 """
 
     # Checkpointer for persistent state (enables pause/resume)

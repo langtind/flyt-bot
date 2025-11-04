@@ -5,9 +5,23 @@ from langchain.tools import tool
 from langchain_openai import ChatOpenAI
 from langgraph.types import interrupt
 from pydantic import BaseModel, Field
+from ExchangeRateApi.client import ExchangeRateApiClient
 
 # Load environment variables
 load_dotenv()
+
+# Initialize currency conversion client
+_exchange_client = None
+
+def get_exchange_client():
+    """Get or create ExchangeRateApiClient singleton"""
+    global _exchange_client
+    if _exchange_client is None:
+        api_key = os.getenv("EXCHANGERATE_API_KEY")
+        if not api_key:
+            raise ValueError("EXCHANGERATE_API_KEY not set in .env")
+        _exchange_client = ExchangeRateApiClient(api_key=api_key)
+    return _exchange_client
 
 
 class ParsedReceipt(BaseModel):
@@ -86,6 +100,53 @@ def ask_user(question: str, context: str = "") -> str:
 
 
 @tool
+def convert_currency(amount: float, from_currency: str, to_currency: str, date: str) -> dict:
+    """
+    Convert amount between currencies using historical exchange rates.
+
+    Uses historical rates from the specified date to ensure accurate conversion
+    for past expenses. Essential for travel expense reports with foreign currency.
+
+    Args:
+        amount: Amount to convert
+        from_currency: Source currency (ISO 4217 code, e.g., "EUR", "USD")
+        to_currency: Target currency (ISO 4217 code, e.g., "NOK")
+        date: Date for the exchange rate in YYYY-MM-DD format (use receipt date)
+
+    Returns:
+        Dict with original amount, exchange rate, converted amount, and date
+
+    Example:
+        >>> convert_currency(23.5, "EUR", "NOK", "2025-01-04")
+        {
+            "original_amount": 23.5,
+            "original_currency": "EUR",
+            "converted_amount": 270.25,
+            "converted_currency": "NOK",
+            "rate": 11.5,
+            "rate_date": "2025-01-04"
+        }
+    """
+    client = get_exchange_client()
+
+    # Get historical exchange rate for the specified date
+    rates_data = client.historical(date=date, base=from_currency)
+    rate = rates_data["rates"].get(to_currency)
+
+    if not rate:
+        raise ValueError(f"Exchange rate not available for {to_currency}")
+
+    return {
+        "original_amount": amount,
+        "original_currency": from_currency,
+        "converted_amount": amount * rate,
+        "converted_currency": to_currency,
+        "rate": rate,
+        "rate_date": date
+    }
+
+
+@tool
 def generate_report(receipts: list[dict], travel_data: dict, metadata: dict) -> str:
     """
     Generate final expense report in markdown format.
@@ -126,23 +187,25 @@ def generate_report(receipts: list[dict], travel_data: dict, metadata: dict) -> 
         md += f"- **Dato:** {receipt.get('date', 'N/A')}\n"
         md += f"- **Beløp:** {receipt.get('total', 0)} {receipt.get('currency', 'NOK')}\n"
 
-        # Currency conversion (v0.1 - hardcoded rates)
+        # Currency conversion - use converted data if provided by agent
+        # Agent should use convert_currency tool for non-NOK amounts
         currency = receipt.get('currency', 'NOK')
         amount = receipt.get('total', 0)
 
-        if currency == 'EUR':
-            rate = 11.5  # Hardcoded EUR->NOK rate
-            amount_nok = amount * rate
+        if 'converted_amount' in receipt and 'rate' in receipt:
+            # Agent has already converted using convert_currency tool
+            amount_nok = receipt['converted_amount']
+            rate = receipt['rate']
             md += f"- **I NOK:** {amount_nok:.2f} NOK (kurs: {rate})\n"
             total_nok += amount_nok
-        elif currency == 'USD':
-            rate = 10.5  # Hardcoded USD->NOK rate
-            amount_nok = amount * rate
-            md += f"- **I NOK:** {amount_nok:.2f} NOK (kurs: {rate})\n"
-            total_nok += amount_nok
-        else:
-            # Assume NOK
+        elif currency == 'NOK':
+            # Already in NOK
             total_nok += amount
+        else:
+            # Foreign currency but no conversion provided - use original amount as fallback
+            # (Agent should have used convert_currency tool)
+            total_nok += amount
+            md += f"- **Advarsel:** Valutakonvertering mangler for {currency}\n"
 
         md += "\n"
 
