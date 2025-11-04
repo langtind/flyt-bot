@@ -44,7 +44,10 @@ I should ask the user for the date before generating the report."
 """
 
     # Checkpointer for persistent state (enables pause/resume)
-    checkpointer = SqliteSaver.from_conn_string("checkpoints.db")
+    # SqliteSaver.from_conn_string returns a context manager, so we use it directly
+    import sqlite3
+    conn = sqlite3.connect("checkpoints.db", check_same_thread=False)
+    checkpointer = SqliteSaver(conn)
 
     # Create agent using LangChain 1.0 API
     agent = create_agent(
