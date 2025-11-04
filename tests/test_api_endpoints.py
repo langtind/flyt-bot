@@ -20,10 +20,10 @@ def test_create_run():
 
 def test_get_status():
     """Test getting run status"""
-    # First create a run
+    # First create a run - currency missing, agent should assume NOK
     create_resp = client.post("/runs", json={
-        "raw_text": "Test receipt",
-        "metadata": {"navn": "Test"}
+        "raw_text": "Kvittering: Test Cafe\nDato: 2025-01-04\nBeløp: 100",
+        "metadata": {"navn": "Test", "sted": "Oslo"}
     })
     run_id = create_resp.json()["run_id"]
 

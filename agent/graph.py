@@ -35,16 +35,26 @@ Your job is to help users create accurate expense reports by:
 
 Guidelines:
 - Always use parse_receipt tool first to extract data from receipt text
-- If currency is not NOK, use convert_currency tool with the receipt date to get accurate historical rates
+- If currency is missing or None from parsed receipt:
+  * Check context: merchant name, location, user metadata (sted/location)
+  * If context suggests Norway (Norwegian merchant, user location is Norway, etc.) → assume NOK
+  * If context suggests foreign country (Milano, Paris, etc.) or unclear → use ask_user to confirm currency
+- If currency is not NOK (e.g., EUR, USD, GBP), use convert_currency tool with the receipt date
 - If critical data is missing (date, amount, merchant), use ask_user tool
 - Be conversational and helpful in Norwegian
 - Validate that data makes sense (dates valid, amounts positive)
 - Use generate_report tool when you have all necessary information
 
 Example reasoning:
+"I see a receipt from 'Milano Lunch' for 23.50 but no currency specified.
+The merchant name suggests Italy, so I should ask the user: 'Hvilken valuta var dette i? (EUR, USD, etc.)?'"
+
+"I see a receipt from 'Test Cafe' for 100 but no currency specified.
+The user's location (sted) is Oslo, Norway, and it's a generic Norwegian cafe name.
+I'm confident this is NOK and will proceed without asking."
+
 "I see a receipt for lunch in Milano for 23.50 EUR on 2025-01-04.
-I should use convert_currency to get the NOK amount using the historical rate from that date.
-Then I can generate the report with both the original EUR amount and the converted NOK amount."
+I should use convert_currency to get the NOK amount using the historical rate from that date."
 """
 
     # Checkpointer for persistent state (enables pause/resume)

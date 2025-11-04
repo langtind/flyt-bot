@@ -18,7 +18,11 @@
       "Bash(uv pip list:*)",
       "Bash(uv pip search:*)",
       "Bash(chmod:*)",
-      "Bash(git tag:*)"
+      "Bash(git tag:*)",
+      "Bash(/Users/arild/Developer/Private/flyt-playground/reiseregning/.env)",
+      "Bash(uv pip uninstall:*)",
+      "Bash(uv pip install:*)",
+      "WebFetch(domain:github.com)"
     ],
     "deny": [],
     "ask": []
