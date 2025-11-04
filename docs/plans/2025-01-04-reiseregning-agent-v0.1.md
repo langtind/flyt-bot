@@ -6,7 +6,7 @@
 
 **Architecture:** FastAPI backend exposing REST endpoints → LangChain create_agent with custom tools → SQLite checkpointer for state persistence → CLI client for user interaction. Agent uses interrupt() in ask_user tool to pause execution and wait for user input.
 
-**Tech Stack:** Python 3.11+, LangChain 1.0, LangGraph 1.0, FastAPI, Anthropic Claude Sonnet 4, SQLite, uv package manager
+**Tech Stack:** Python 3.11+, LangChain 1.0, LangGraph 1.0, FastAPI, OpenAI GPT-4o, SQLite, uv package manager
 
 ---
 
@@ -29,7 +29,7 @@ requires-python = ">=3.11"
 dependencies = [
     "langchain>=1.0.0",
     "langgraph>=1.0.0",
-    "langchain-anthropic>=0.3.0",
+    "langchain-openai>=0.2.0",
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.32.0",
     "pydantic>=2.0.0",
@@ -60,8 +60,8 @@ testpaths = ["tests"]
 **Step 2: Create .env.example**
 
 ```bash
-# Anthropic API Key (required)
-ANTHROPIC_API_KEY=sk-ant-your-key-here
+# OpenAI API Key (required)
+OPENAI_API_KEY=sk-proj-your-key-here
 
 # Database
 DATABASE_URL=sqlite:///./checkpoints.db
@@ -127,9 +127,9 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 # Install dependencies
 uv sync
 
-# Copy environment file and add your Anthropic API key
+# Copy environment file and add your OpenAI API key
 cp .env.example .env
-# Edit .env and add ANTHROPIC_API_KEY=sk-ant-...
+# Edit .env and add OPENAI_API_KEY=sk-proj-...
 ```
 
 ## Running
@@ -344,7 +344,7 @@ Expected: FAIL with "ImportError: cannot import name 'parse_receipt'"
 Create: `.env` (copy from .env.example and add real API key)
 
 ```bash
-ANTHROPIC_API_KEY=sk-ant-your-actual-key-here
+OPENAI_API_KEY=sk-proj-your-actual-key-here
 DATABASE_URL=sqlite:///./checkpoints.db
 LOG_LEVEL=INFO
 ```
@@ -358,7 +358,7 @@ Create: `agent/tools.py`
 import os
 from dotenv import load_dotenv
 from langchain.tools import tool
-from langchain_anthropic import ChatAnthropic
+from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, Field
 
 # Load environment variables
@@ -378,7 +378,7 @@ def parse_receipt(text: str) -> ParsedReceipt:
     """
     Parse receipt text and extract structured data using LLM.
 
-    Uses Claude with structured output to extract:
+    Uses GPT-4o with structured output to extract:
     - Merchant name
     - Date (YYYY-MM-DD format)
     - Total amount
@@ -390,9 +390,9 @@ def parse_receipt(text: str) -> ParsedReceipt:
     Returns:
         ParsedReceipt with extracted data (fields may be None if not found)
     """
-    llm = ChatAnthropic(
-        model="claude-sonnet-4-5-20250929",
-        api_key=os.getenv("ANTHROPIC_API_KEY")
+    llm = ChatOpenAI(
+        model="gpt-4o",
+        api_key=os.getenv("OPENAI_API_KEY")
     )
 
     # Use structured output (LangChain 1.0 feature)
@@ -752,7 +752,7 @@ Create: `agent/graph.py`
 """Agent graph setup using LangChain create_agent"""
 from langchain.agents import create_agent
 from langgraph.checkpoint.sqlite import SqliteSaver
-from langchain_anthropic import ChatAnthropic
+from langchain_openai import ChatOpenAI
 from .tools import parse_receipt, ask_user, generate_report
 
 
@@ -764,7 +764,7 @@ def create_expense_agent():
         Compiled agent graph ready for invocation
     """
     # LLM model
-    model = ChatAnthropic(model="claude-sonnet-4-5-20250929")
+    model = ChatOpenAI(model="gpt-4o")
 
     # Tools available to the agent
     tools = [
@@ -1582,7 +1582,7 @@ reiseregning/
 **"ModuleNotFoundError"**
 - Run `uv sync` to install dependencies
 
-**"ANTHROPIC_API_KEY not set"**
+**"OPENAI_API_KEY not set"**
 - Copy `.env.example` to `.env`
 - Add your API key to `.env`
 
@@ -1590,7 +1590,7 @@ reiseregning/
 - Make sure API server is running (`uv run uvicorn api.main:app`)
 
 **Tests failing**
-- Check that `.env` has valid ANTHROPIC_API_KEY
+- Check that `.env` has valid OPENAI_API_KEY
 - LLM tests may be flaky - retry once
 ```
 
