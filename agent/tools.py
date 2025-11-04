@@ -3,6 +3,7 @@ import os
 from dotenv import load_dotenv
 from langchain.tools import tool
 from langchain_openai import ChatOpenAI
+from langgraph.types import interrupt
 from pydantic import BaseModel, Field
 
 # Load environment variables
@@ -57,3 +58,28 @@ If you cannot find a field, return null for that field.
 
     result = structured_llm.invoke(prompt)
     return result
+
+
+@tool
+def ask_user(question: str, context: str = "") -> str:
+    """
+    Ask the user for information. Pauses agent execution until user responds.
+
+    This tool triggers Human-in-the-Loop (HIL) interrupt. The agent will pause
+    and wait for the user to provide an answer via the API.
+
+    Args:
+        question: Clear question to ask the user
+        context: Optional context about why you're asking
+
+    Returns:
+        User's answer as string
+    """
+    # LangGraph interrupt - pauses execution and returns control to caller
+    # When agent is resumed with Command(resume=<answer>), this returns the answer
+    response = interrupt({
+        "question": question,
+        "context": context
+    })
+
+    return response
