@@ -7,7 +7,18 @@
       "WebFetch(domain:docs.langchain.com)",
       "WebSearch",
       "Bash(mkdir:*)",
-      "Skill(superpowers:writing-plans)"
+      "Skill(superpowers:writing-plans)",
+      "Skill(superpowers:executing-plans)",
+      "Bash(uv sync:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(uv run pytest:*)",
+      "Bash(uv add:*)",
+      "Bash(uv run python:*)",
+      "Bash(uv pip list:*)",
+      "Bash(uv pip search:*)",
+      "Bash(chmod:*)",
+      "Bash(git tag:*)"
     ],
     "deny": [],
     "ask": []
