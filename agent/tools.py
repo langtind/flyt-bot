@@ -83,3 +83,71 @@ def ask_user(question: str, context: str = "") -> str:
     })
 
     return response
+
+
+@tool
+def generate_report(receipts: list[dict], travel_data: dict, metadata: dict) -> str:
+    """
+    Generate final expense report in markdown format.
+
+    Args:
+        receipts: List of parsed receipts (dict with merchant, date, total, currency)
+        travel_data: Travel information (drove_car, km, start_location, end_location)
+        metadata: User metadata (navn, sted, etc.)
+
+    Returns:
+        Markdown formatted expense report
+    """
+    # Build markdown report
+    md = "# Reiseregning\n\n"
+
+    # Metadata section
+    md += "## Reisende\n\n"
+    md += f"- **Navn:** {metadata.get('navn', 'N/A')}\n"
+    md += f"- **Hjemsted:** {metadata.get('sted', 'N/A')}\n"
+    md += "\n"
+
+    # Travel info section (if applicable)
+    if travel_data.get("drove_car"):
+        md += "## Reiseinformasjon\n\n"
+        md += "- **Kjørt bil:** Ja\n"
+        md += f"- **Fra:** {travel_data.get('start_location', 'N/A')}\n"
+        md += f"- **Til:** {travel_data.get('end_location', 'N/A')}\n"
+        md += f"- **Kilometer:** {travel_data.get('km', 'N/A')} km\n"
+        md += "\n"
+
+    # Receipts section
+    md += "## Utlegg\n\n"
+    total_nok = 0.0
+
+    for i, receipt in enumerate(receipts, 1):
+        md += f"### Utlegg {i}\n\n"
+        md += f"- **Sted:** {receipt.get('merchant', 'N/A')}\n"
+        md += f"- **Dato:** {receipt.get('date', 'N/A')}\n"
+        md += f"- **Beløp:** {receipt.get('total', 0)} {receipt.get('currency', 'NOK')}\n"
+
+        # Currency conversion (v0.1 - hardcoded rates)
+        currency = receipt.get('currency', 'NOK')
+        amount = receipt.get('total', 0)
+
+        if currency == 'EUR':
+            rate = 11.5  # Hardcoded EUR->NOK rate
+            amount_nok = amount * rate
+            md += f"- **I NOK:** {amount_nok:.2f} NOK (kurs: {rate})\n"
+            total_nok += amount_nok
+        elif currency == 'USD':
+            rate = 10.5  # Hardcoded USD->NOK rate
+            amount_nok = amount * rate
+            md += f"- **I NOK:** {amount_nok:.2f} NOK (kurs: {rate})\n"
+            total_nok += amount_nok
+        else:
+            # Assume NOK
+            total_nok += amount
+
+        md += "\n"
+
+    # Total section
+    md += "## Total\n\n"
+    md += f"**{total_nok:.2f} NOK**\n"
+
+    return md
