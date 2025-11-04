@@ -11,9 +11,9 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 # Install dependencies
 uv sync
 
-# Copy environment file and add your Anthropic API key
+# Copy environment file and add your OpenAI API key
 cp .env.example .env
-# Edit .env and add ANTHROPIC_API_KEY=sk-ant-...
+# Edit .env and add OPENAI_API_KEY=sk-...
 ```
 
 ## Running
@@ -29,15 +29,83 @@ uv run python cli/run.py --file sample.txt --navn "Your Name" --sted Oslo
 ## Testing
 
 ```bash
-uv run pytest
+# Run all tests
+uv run pytest -v
+
+# Run specific test file
+uv run pytest tests/test_integration.py -v
+
+# Run with output
+uv run pytest -v -s
+```
+
+## Example Usage
+
+```bash
+# 1. Start API server
+uv run uvicorn api.main:app --reload
+
+# 2. In another terminal, run CLI
+uv run python cli/run.py --file sample.txt --navn "Arild" --sted Oslo
+
+# Example interaction:
+# 📄 Laster opp kvittering fra sample.txt...
+# ✅ Opprettet run: uuid-123
+#
+# 🤖 Agent: Jeg ser en kvittering fra Milano på 23.50 EUR...
+#
+# ❓ Hvilken dato var denne utgiften? (YYYY-MM-DD) 2025-10-18
+#
+# ⏳ Sender svar...
+#
+# ✅ Ferdig!
+#
+# 📋 Rapport:
+# # Reiseregning
+# ...
+```
+
+## Project Structure
+
+```
+reiseregning/
+├── api/              # FastAPI application
+│   ├── main.py       # REST endpoints
+│   └── models.py     # Request/response models
+├── agent/            # Agent graph and tools
+│   ├── graph.py      # LangChain agent setup
+│   ├── state.py      # State models
+│   └── tools.py      # parse_receipt, ask_user, generate_report
+├── cli/              # CLI client
+│   └── run.py        # Interactive CLI
+├── tests/            # Tests
+│   ├── test_integration.py  # End-to-end tests
+│   └── ...
+├── docs/plans/       # Design documents
+├── checkpoints.db    # SQLite state (gitignored)
+└── sample.txt        # Example receipt
 ```
 
 ## Architecture
 
 - **API**: FastAPI REST endpoints for agent interaction
-- **Agent**: LangChain create_agent with tools for parsing, HIL, reporting
+- **Agent**: LangChain create_agent with OpenAI GPT-4o
 - **Tools**: parse_receipt, ask_user (HIL), generate_report
 - **Storage**: SQLite checkpointer for persistent state
 - **Client**: CLI for v0.1 (web UI in v0.2)
 
-See `docs/plans/2025-01-04-reiseregning-agent-v0.1-design.md` for full design.
+## Troubleshooting
+
+**"ModuleNotFoundError"**
+- Run `uv sync` to install dependencies
+
+**"OPENAI_API_KEY not set"**
+- Copy `.env.example` to `.env`
+- Add your API key to `.env`
+
+**"Connection refused"**
+- Make sure API server is running (`uv run uvicorn api.main:app`)
+
+**Tests failing**
+- Check that `.env` has valid OPENAI_API_KEY
+- LLM tests may be flaky - retry once
