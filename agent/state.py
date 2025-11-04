@@ -17,3 +17,13 @@ class TravelData(BaseModel):
     km: float | None = None
     start_location: str | None = None
     end_location: str | None = None
+
+
+class AgentState(BaseModel):
+    """State maintained by the agent across conversation turns"""
+    run_id: str
+    messages: list[dict] = []  # Conversation history
+    receipts: list[Receipt] = []  # Parsed receipts
+    travel: TravelData = TravelData()
+    metadata: dict = {}  # User metadata (navn, sted, etc.)
+    report_md: str | None = None  # Final markdown report
