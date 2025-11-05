@@ -1,0 +1,1359 @@
+<!DOCTYPE html>
+<html lang="no">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Reiseregning Chat</title>
+    <!-- Markdown renderer -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          Oxygen, Ubuntu, Cantarell, sans-serif;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        min-height: 100vh;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        padding: 20px;
+      }
+
+      .chat-container {
+        background: white;
+        border-radius: 20px;
+        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        max-width: 900px;
+        width: 100%;
+        height: 85vh;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+
+      .chat-header {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        padding: 20px 30px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .chat-header h1 {
+        font-size: 24px;
+      }
+
+      .stats {
+        display: flex;
+        gap: 20px;
+        font-size: 14px;
+      }
+
+      .stat {
+        opacity: 0.9;
+      }
+
+      .stat strong {
+        font-weight: 600;
+      }
+
+      .chat-messages {
+        flex: 1;
+        overflow-y: auto;
+        padding: 20px;
+        background: #f8f9fa;
+      }
+
+      .message {
+        margin-bottom: 16px;
+        animation: slideIn 0.3s ease-out;
+      }
+
+      @keyframes slideIn {
+        from {
+          opacity: 0;
+          transform: translateY(10px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      .message.user {
+        display: flex;
+        justify-content: flex-end;
+      }
+
+      .message.assistant {
+        display: flex;
+        justify-content: flex-start;
+      }
+
+      .message-content {
+        max-width: 70%;
+        padding: 12px 16px;
+        border-radius: 12px;
+        word-wrap: break-word;
+        line-height: 1.5;
+      }
+
+      /* Markdown styling within messages */
+      .message-content h1,
+      .message-content h2,
+      .message-content h3 {
+        margin-top: 16px;
+        margin-bottom: 8px;
+        font-weight: 600;
+      }
+
+      .message-content h1:first-child,
+      .message-content h2:first-child,
+      .message-content h3:first-child,
+      .message-content p:first-child {
+        margin-top: 0;
+      }
+
+      .message-content h1 {
+        font-size: 1.5em;
+      }
+
+      .message-content h2 {
+        font-size: 1.3em;
+      }
+
+      .message-content h3 {
+        font-size: 1.1em;
+      }
+
+      .message-content p {
+        margin-bottom: 8px;
+      }
+
+      .message-content p:last-child {
+        margin-bottom: 0;
+      }
+
+      .message-content ul,
+      .message-content ol {
+        margin-left: 20px;
+        margin-bottom: 8px;
+        padding-left: 0;
+      }
+
+      .message-content li {
+        margin-bottom: 4px;
+      }
+      .message-content strong {
+        font-weight: 600;
+      }
+
+      .message-content em {
+        font-style: italic;
+      }
+
+      .message-content code {
+        background: rgba(0, 0, 0, 0.05);
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-family: "Courier New", monospace;
+        font-size: 0.9em;
+      }
+
+      .message-content pre {
+        background: rgba(0, 0, 0, 0.05);
+        padding: 12px;
+        border-radius: 8px;
+        overflow-x: auto;
+        margin-bottom: 12px;
+      }
+
+      .message-content pre code {
+        background: none;
+        padding: 0;
+      }
+
+      .message-content blockquote {
+        border-left: 4px solid #ccc;
+        padding-left: 12px;
+        margin: 12px 0;
+        color: #666;
+      }
+
+      .message-content hr {
+        border: none;
+        border-top: 1px solid #e0e0e0;
+        margin: 16px 0;
+      }
+
+      .message-content a {
+        color: #2196f3;
+        text-decoration: none;
+      }
+
+      .message-content a:hover {
+        text-decoration: underline;
+      }
+
+      .message.user .message-content {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        border-bottom-right-radius: 4px;
+      }
+
+      .message.assistant .message-content {
+        background: white;
+        color: #333;
+        border-bottom-left-radius: 4px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+      }
+
+      .message-content.streaming::after {
+        content: "▊";
+        animation: blink 1s infinite;
+        margin-left: 2px;
+      }
+
+      @keyframes blink {
+        0%,
+        50% {
+          opacity: 1;
+        }
+        51%,
+        100% {
+          opacity: 0;
+        }
+      }
+
+      .message.system {
+        display: flex;
+        justify-content: center;
+      }
+
+      .message.system .message-content {
+        background: #fff3cd;
+        color: #856404;
+        border: 1px solid #ffeaa7;
+        font-size: 14px;
+        padding: 10px 16px;
+      }
+
+      .message.interrupt .message-content {
+        background: #e3f2fd;
+        color: #1976d2;
+        border: 2px solid #2196f3;
+      }
+
+      .interrupt-options {
+        margin-top: 12px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .interrupt-option {
+        background: white;
+        border: 2px solid #2196f3;
+        color: #1976d2;
+        padding: 8px 16px;
+        border-radius: 20px;
+        cursor: pointer;
+        transition: all 0.2s;
+        font-size: 14px;
+      }
+
+      .interrupt-option:hover {
+        background: #2196f3;
+        color: white;
+      }
+
+      /* Radio button styling for yes/no questions */
+      .interrupt-option input[type="radio"] {
+        margin: 0;
+        cursor: pointer;
+      }
+
+      .interrupt-option:has(input[type="radio"]:checked) {
+        background: #2196f3;
+        color: white;
+        border-color: #1976d2;
+      }
+
+      .interrupt-option:has(input[type="radio"]) {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .chat-input-area {
+        padding: 20px;
+        background: white;
+        border-top: 1px solid #e0e0e0;
+      }
+
+      .welcome-screen {
+        padding: 20px;
+        margin-bottom: 20px;
+      }
+
+      .welcome-screen h2 {
+        color: #667eea;
+        margin-bottom: 10px;
+      }
+
+      .name-input-group {
+        display: flex;
+        gap: 10px;
+        margin-bottom: 10px;
+      }
+
+      .name-input-group input {
+        flex: 1;
+        padding: 12px;
+        border: 2px solid #e0e0e0;
+        border-radius: 8px;
+        font-size: 14px;
+      }
+
+      .name-input-group input:focus {
+        outline: none;
+        border-color: #667eea;
+      }
+
+      .input-container {
+        display: flex;
+        gap: 10px;
+      }
+
+      .chat-input {
+        flex: 1;
+        padding: 12px 16px;
+        border: 2px solid #e0e0e0;
+        border-radius: 24px;
+        font-size: 14px;
+        font-family: inherit;
+        resize: none;
+        max-height: 120px;
+        transition: border-color 0.3s;
+      }
+
+      .chat-input:focus {
+        outline: none;
+        border-color: #667eea;
+      }
+
+      .send-btn {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        border: none;
+        padding: 12px 24px;
+        border-radius: 24px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: transform 0.2s, box-shadow 0.2s;
+        white-space: nowrap;
+      }
+
+      .send-btn:hover:not(:disabled) {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+      }
+
+      .send-btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+
+      .status-badge {
+        padding: 4px 12px;
+        border-radius: 12px;
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .status-badge.streaming {
+        background: #e3f2fd;
+        color: #1976d2;
+      }
+
+      .status-badge.waiting {
+        background: #fff3cd;
+        color: #856404;
+      }
+
+      .status-badge.idle {
+        background: #e8f5e9;
+        color: #2e7d32;
+      }
+
+      .report-preview {
+        background: #f5f5f5;
+        padding: 16px;
+        border-radius: 8px;
+        margin-top: 12px;
+        max-height: 300px;
+        overflow-y: auto;
+        font-size: 13px;
+        line-height: 1.6;
+        white-space: pre-wrap;
+        font-family: "Courier New", monospace;
+      }
+
+      .json-data {
+        background: #2d2d2d;
+        color: #f8f8f2;
+        padding: 12px;
+        border-radius: 6px;
+        font-family: "Courier New", monospace;
+        font-size: 12px;
+        margin: 8px 0;
+        overflow-x: auto;
+        border-left: 4px solid #667eea;
+      }
+
+      .json-data .key {
+        color: #66d9ef;
+      }
+
+      .json-data .string {
+        color: #a6e22e;
+      }
+
+      .json-data .number {
+        color: #ae81ff;
+      }
+
+      .json-data .boolean,
+      .json-data .null {
+        color: #fd971f;
+      }
+
+      .json-toggle {
+        background: #667eea;
+        color: white;
+        border: none;
+        padding: 4px 8px;
+        border-radius: 4px;
+        font-size: 11px;
+        cursor: pointer;
+        margin-bottom: 4px;
+      }
+
+      .json-toggle:hover {
+        background: #5568d3;
+      }
+
+      .attach-btn {
+        background: white;
+        border: 2px solid #e0e0e0;
+        color: #667eea;
+        padding: 12px;
+        border-radius: 50%;
+        font-size: 18px;
+        cursor: pointer;
+        transition: all 0.2s;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 44px;
+        height: 44px;
+      }
+
+      .attach-btn:hover {
+        border-color: #667eea;
+        background: #f0f0ff;
+      }
+
+      .file-preview-container {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+
+      .file-preview {
+        position: relative;
+        display: inline-block;
+        border: 2px solid #e0e0e0;
+        border-radius: 8px;
+        overflow: hidden;
+        background: #f8f9fa;
+      }
+
+      .file-preview img {
+        width: 80px;
+        height: 80px;
+        object-fit: cover;
+        display: block;
+      }
+
+      .file-preview-name {
+        padding: 4px 8px;
+        font-size: 11px;
+        background: rgba(0, 0, 0, 0.05);
+        max-width: 80px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .file-remove {
+        position: absolute;
+        top: 4px;
+        right: 4px;
+        background: rgba(255, 0, 0, 0.8);
+        color: white;
+        border: none;
+        border-radius: 50%;
+        width: 20px;
+        height: 20px;
+        font-size: 12px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+      }
+
+      .file-remove:hover {
+        background: rgba(255, 0, 0, 1);
+      }
+
+      .debug-btn {
+        position: fixed;
+        bottom: 20px;
+        right: 20px;
+        background: #f0f0f0;
+        border: 2px solid #ccc;
+        border-radius: 50%;
+        width: 50px;
+        height: 50px;
+        font-size: 20px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        z-index: 1000;
+        transition: all 0.2s;
+      }
+
+      .debug-btn:hover {
+        background: #e0e0e0;
+        transform: scale(1.1);
+      }
+
+      .debug-btn:active {
+        transform: scale(0.95);
+      }
+
+      .toast {
+        position: fixed;
+        bottom: 80px;
+        right: 20px;
+        background: #4caf50;
+        color: white;
+        padding: 12px 20px;
+        border-radius: 8px;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+        z-index: 1001;
+        animation: slideIn 0.3s ease-out;
+      }
+
+      @keyframes slideIn {
+        from {
+          transform: translateX(400px);
+          opacity: 0;
+        }
+        to {
+          transform: translateX(0);
+          opacity: 1;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="chat-container">
+      <div class="chat-header">
+        <h1>🌊 Reiseregning Chat</h1>
+        <div class="stats">
+          <div class="stat"><strong id="tokenCount">0</strong> tokens</div>
+          <div class="stat"><strong id="eventCount">0</strong> events</div>
+          <div class="stat">
+            <span class="status-badge idle" id="statusBadge">Klar</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="chat-messages" id="chatMessages">
+        <div class="welcome-screen">
+          <h2>Velkommen! 👋</h2>
+          <p style="color: #666; margin-bottom: 16px">
+            Jeg hjelper deg med å lage reiseregning. Fortell meg om reisen din,
+            og jeg vil stille noen spørsmål underveis.
+          </p>
+
+          <div class="name-input-group">
+            <input
+              type="text"
+              id="navnInput"
+              placeholder="Ditt navn"
+              value="Ola Nordmann"
+            />
+          </div>
+
+          <p style="color: #999; font-size: 13px; margin-top: 8px">
+            💡 Eksempel: "Jeg var i Bergen 15-17 januar. Har kvitteringer for
+            fly (2500 NOK), hotell (1200 NOK), og middag (450 NOK). Formålet var
+            kundemøte."
+          </p>
+        </div>
+      </div>
+
+      <div class="chat-input-area">
+        <!-- File preview area -->
+        <div
+          class="file-preview-container"
+          id="filePreviewContainer"
+          style="display: none"
+        ></div>
+
+        <div class="input-container">
+          <button
+            class="attach-btn"
+            id="attachBtn"
+            onclick="document.getElementById('fileInput').click()"
+            title="Legg ved filer"
+          >
+            📎
+          </button>
+          <input
+            type="file"
+            id="fileInput"
+            accept="image/*,.pdf"
+            multiple
+            style="display: none"
+            onchange="handleFileSelect(event)"
+          />
+          <textarea
+            class="chat-input"
+            id="chatInput"
+            placeholder="Skriv melding her..."
+            rows="1"
+          ></textarea>
+          <button class="send-btn" id="sendBtn" onclick="sendMessage()">
+            Send
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Debug button -->
+    <button
+      class="debug-btn"
+      onclick="copyDebugInfo()"
+      title="Kopier debug info"
+    >
+      🐛
+    </button>
+
+    <script>
+      // API Configuration
+      const API_BASE_URL = "http://localhost:8000";
+
+      let threadId = null;
+      let tokenCount = 0;
+      let eventCount = 0;
+      let isStreaming = false;
+      let currentStreamingMessage = null;
+      let waitingForAnswer = false;
+      let hasActiveInterrupt = false; // Track if we're in an interrupt state
+      let attachedFiles = []; // Store attached files
+
+      // File handling functions
+      function handleFileSelect(event) {
+        const files = Array.from(event.target.files);
+        files.forEach((file) => {
+          if (
+            !attachedFiles.find(
+              (f) => f.name === file.name && f.size === file.size
+            )
+          ) {
+            attachedFiles.push(file);
+            addFilePreview(file);
+          }
+        });
+        // Clear input so same file can be selected again
+        event.target.value = "";
+        updateFilePreviewVisibility();
+      }
+
+      function addFilePreview(file) {
+        const container = document.getElementById("filePreviewContainer");
+        const preview = document.createElement("div");
+        preview.className = "file-preview";
+        preview.dataset.fileName = file.name;
+
+        // Create image preview if it's an image
+        if (file.type.startsWith("image/")) {
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            preview.innerHTML = `
+                        <img src="${e.target.result}" alt="${file.name}">
+                        <div class="file-preview-name">${file.name}</div>
+                        <button class="file-remove" onclick="removeFile('${file.name}')">×</button>
+                    `;
+          };
+          reader.readAsDataURL(file);
+        } else {
+          // For PDFs or other files
+          preview.innerHTML = `
+                    <div style="width: 80px; height: 80px; display: flex; align-items: center; justify-content: center; font-size: 32px;">
+                        📄
+                    </div>
+                    <div class="file-preview-name">${file.name}</div>
+                    <button class="file-remove" onclick="removeFile('${file.name}')">×</button>
+                `;
+        }
+
+        container.appendChild(preview);
+      }
+
+      function removeFile(fileName) {
+        attachedFiles = attachedFiles.filter((f) => f.name !== fileName);
+        const container = document.getElementById("filePreviewContainer");
+        const preview = container.querySelector(
+          `[data-file-name="${fileName}"]`
+        );
+        if (preview) preview.remove();
+        updateFilePreviewVisibility();
+      }
+
+      function updateFilePreviewVisibility() {
+        const container = document.getElementById("filePreviewContainer");
+        container.style.display = attachedFiles.length > 0 ? "flex" : "none";
+      }
+
+      // Auto-resize textarea
+      const chatInput = document.getElementById("chatInput");
+      chatInput.addEventListener("input", function () {
+        this.style.height = "auto";
+        this.style.height = Math.min(this.scrollHeight, 120) + "px";
+      });
+
+      // Send on Enter (Shift+Enter for new line)
+      chatInput.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          sendMessage();
+        }
+      });
+
+      function updateStats() {
+        document.getElementById("tokenCount").textContent = tokenCount;
+        document.getElementById("eventCount").textContent = eventCount;
+      }
+
+      function setStatus(status, text) {
+        const badge = document.getElementById("statusBadge");
+        badge.className = "status-badge " + status;
+        badge.textContent = text;
+      }
+
+      function addMessage(role, content, isStreaming = false, files = []) {
+        const messagesDiv = document.getElementById("chatMessages");
+        const messageDiv = document.createElement("div");
+        messageDiv.className = "message " + role;
+
+        const contentDiv = document.createElement("div");
+        contentDiv.className =
+          "message-content" + (isStreaming ? " streaming" : "");
+
+        // Add file previews if any (for user messages)
+        if (files && files.length > 0) {
+          const fileContainer = document.createElement("div");
+          fileContainer.style.display = "flex";
+          fileContainer.style.flexWrap = "wrap";
+          fileContainer.style.gap = "4px";
+          fileContainer.style.marginBottom = "8px";
+
+          files.forEach((file) => {
+            const filePreview = document.createElement("div");
+            filePreview.style.display = "inline-block";
+            filePreview.style.fontSize = "11px";
+            filePreview.style.padding = "4px 8px";
+            filePreview.style.background = "rgba(255,255,255,0.2)";
+            filePreview.style.borderRadius = "4px";
+            filePreview.textContent = `📎 ${file.name}`;
+            fileContainer.appendChild(filePreview);
+          });
+
+          contentDiv.appendChild(fileContainer);
+        }
+
+        // Render content based on role
+        if (role === "assistant") {
+          // Parse markdown for assistant messages
+          contentDiv.innerHTML += marked.parse(content);
+        } else {
+          // Plain text for user/system messages
+          const textNode = document.createTextNode(content);
+          contentDiv.appendChild(textNode);
+        }
+
+        messageDiv.appendChild(contentDiv);
+        messagesDiv.appendChild(messageDiv);
+        messagesDiv.scrollTop = messagesDiv.scrollHeight;
+
+        return contentDiv;
+      }
+
+      function addInterruptMessage(question, options, context, clarifications) {
+        const messagesDiv = document.getElementById("chatMessages");
+        const messageDiv = document.createElement("div");
+        messageDiv.className = "message assistant interrupt";
+
+        const contentDiv = document.createElement("div");
+        contentDiv.className = "message-content";
+
+        let html = `<strong>❓ ${question}</strong>`;
+
+        // Add context if provided - render as markdown
+        if (context) {
+          html += `<div style="margin: 8px 0; color: #666;">${marked.parse(
+            context
+          )}</div>`;
+        }
+
+        // Handle structured clarifications (from ask_user tool)
+        if (clarifications && Array.isArray(clarifications)) {
+          html += `<div class="clarifications" style="margin-top: 12px;"></div>`;
+        }
+        // Handle simple options (legacy)
+        else if (options && Array.isArray(options)) {
+          html += `<div class="interrupt-options" id="interruptOptions-${Date.now()}"></div>`;
+        }
+
+        contentDiv.innerHTML = html;
+        messageDiv.appendChild(contentDiv);
+        messagesDiv.appendChild(messageDiv);
+
+        // Render structured clarifications
+        if (clarifications && Array.isArray(clarifications)) {
+          const clarifsContainer = contentDiv.querySelector(".clarifications");
+
+          clarifications.forEach((clar, index) => {
+            const clarSection = document.createElement("div");
+            clarSection.style.marginBottom = "16px";
+            clarSection.style.padding = "12px";
+            clarSection.style.background = "#f8f9fa";
+            clarSection.style.borderRadius = "8px";
+
+            // Prompt
+            const promptDiv = document.createElement("div");
+            promptDiv.style.fontWeight = "600";
+            promptDiv.style.marginBottom = "8px";
+            promptDiv.textContent = clar.prompt;
+            clarSection.appendChild(promptDiv);
+
+            if (clar.help_text) {
+              const helpDiv = document.createElement("div");
+              helpDiv.style.fontSize = "12px";
+              helpDiv.style.color = "#666";
+              helpDiv.style.marginBottom = "8px";
+              helpDiv.textContent = clar.help_text;
+              clarSection.appendChild(helpDiv);
+            }
+
+            // Render based on kind
+            if (clar.kind === "yes_no") {
+              // Create radio button group for yes/no
+              const radioDiv = document.createElement("div");
+              radioDiv.className = "interrupt-options";
+              radioDiv.style.display = "flex";
+              radioDiv.style.gap = "8px";
+
+              const radioName = `clar_${clar.id}_${Date.now()}`;
+              (
+                clar.options || [
+                  { id: "yes", label: "Ja" },
+                  { id: "no", label: "Nei" },
+                ]
+              ).forEach((opt) => {
+                const label = document.createElement("label");
+                label.className = "interrupt-option";
+                label.style.display = "flex";
+                label.style.alignItems = "center";
+                label.style.gap = "8px";
+                label.style.cursor = "pointer";
+                label.style.padding = "8px 16px";
+
+                const radio = document.createElement("input");
+                radio.type = "radio";
+                radio.name = radioName;
+                radio.value = opt.id;
+                radio.dataset.clarId = clar.id;
+
+                label.appendChild(radio);
+                label.appendChild(document.createTextNode(opt.label));
+                radioDiv.appendChild(label);
+              });
+              clarSection.appendChild(radioDiv);
+            } else if (clar.kind === "multi_select") {
+              const checkboxDiv = document.createElement("div");
+              checkboxDiv.style.display = "flex";
+              checkboxDiv.style.flexDirection = "column";
+              checkboxDiv.style.gap = "8px";
+
+              clar.options.forEach((opt) => {
+                const label = document.createElement("label");
+                label.style.display = "flex";
+                label.style.alignItems = "center";
+                label.style.gap = "8px";
+                label.style.cursor = "pointer";
+
+                const checkbox = document.createElement("input");
+                checkbox.type = "checkbox";
+                checkbox.value = opt.id;
+                checkbox.dataset.clarId = clar.id;
+
+                label.appendChild(checkbox);
+                label.appendChild(document.createTextNode(opt.label));
+                checkboxDiv.appendChild(label);
+              });
+
+              clarSection.appendChild(checkboxDiv);
+            }
+
+            clarifsContainer.appendChild(clarSection);
+          });
+
+          // Add submit button for structured clarifications
+          const submitBtn = document.createElement("button");
+          submitBtn.className = "interrupt-option";
+          submitBtn.textContent = "✓ Send svar";
+          submitBtn.style.marginTop = "12px";
+          submitBtn.style.background =
+            "linear-gradient(135deg, #667eea 0%, #764ba2 100%)";
+          submitBtn.style.color = "white";
+          submitBtn.onclick = () => {
+            const answers = {};
+            clarifications.forEach((clar) => {
+              if (clar.kind === "yes_no") {
+                // Get selected radio button
+                const radio = contentDiv.querySelector(
+                  `input[data-clar-id="${clar.id}"]:checked`
+                );
+                if (radio) {
+                  answers[clar.id] = radio.value;
+                }
+              } else if (clar.kind === "multi_select") {
+                // Get selected checkboxes
+                const checkboxes = contentDiv.querySelectorAll(
+                  `input[data-clar-id="${clar.id}"]:checked`
+                );
+                answers[clar.id] = Array.from(checkboxes).map((cb) => cb.value);
+              }
+            });
+            answerInterrupt(JSON.stringify(answers));
+          };
+          clarifsContainer.appendChild(submitBtn);
+        }
+        // Render simple options (legacy)
+        else if (options && Array.isArray(options)) {
+          const optionsDiv = contentDiv.querySelector(".interrupt-options");
+          options.forEach((option) => {
+            const btn = document.createElement("button");
+            btn.className = "interrupt-option";
+            btn.textContent = option;
+            btn.onclick = () => answerInterrupt(option);
+            optionsDiv.appendChild(btn);
+          });
+        }
+
+        messagesDiv.scrollTop = messagesDiv.scrollHeight;
+      }
+
+      function addSystemMessage(text) {
+        const messagesDiv = document.getElementById("chatMessages");
+        const messageDiv = document.createElement("div");
+        messageDiv.className = "message system";
+
+        const contentDiv = document.createElement("div");
+        contentDiv.className = "message-content";
+        contentDiv.textContent = text;
+
+        messageDiv.appendChild(contentDiv);
+        messagesDiv.scrollTop = messagesDiv.scrollHeight;
+      }
+
+      function detectAndFormatJSON(text) {
+        // Try to find JSON objects in the text
+        const jsonRegex = /\{[^{}]*\}/g;
+        let matches = text.match(jsonRegex);
+
+        if (!matches) return text;
+
+        let formattedText = text;
+        matches.forEach((match) => {
+          try {
+            const parsed = JSON.parse(match);
+            // Only format if it looks like structured data (has multiple keys)
+            if (Object.keys(parsed).length > 2) {
+              const formatted = syntaxHighlightJSON(parsed);
+              const jsonId = "json-" + Math.random().toString(36).substr(2, 9);
+              const replacement = `
+                            <div style="margin: 8px 0;">
+                                <button class="json-toggle" onclick="toggleJSON('${jsonId}')">📊 Vis data</button>
+                                <div id="${jsonId}" class="json-data" style="display: none;">${formatted}</div>
+                            </div>
+                        `;
+              formattedText = formattedText.replace(match, replacement);
+            }
+          } catch (e) {
+            // Not valid JSON, skip
+          }
+        });
+
+        return formattedText;
+      }
+
+      function syntaxHighlightJSON(json) {
+        if (typeof json !== "string") {
+          json = JSON.stringify(json, null, 2);
+        }
+        json = json
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;");
+        return json.replace(
+          /("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g,
+          function (match) {
+            let cls = "number";
+            if (/^"/.test(match)) {
+              if (/:$/.test(match)) {
+                cls = "key";
+              } else {
+                cls = "string";
+              }
+            } else if (/true|false/.test(match)) {
+              cls = "boolean";
+            } else if (/null/.test(match)) {
+              cls = "null";
+            }
+            return '<span class="' + cls + '">' + match + "</span>";
+          }
+        );
+      }
+
+      function toggleJSON(id) {
+        const elem = document.getElementById(id);
+        if (elem.style.display === "none") {
+          elem.style.display = "block";
+        } else {
+          elem.style.display = "none";
+        }
+      }
+
+      function updateMessageContent(contentDiv, text) {
+        // Clean up multiple JSON objects appearing together
+        text = text.replace(/\}\{/g, "}\n{");
+
+        // Detect and format JSON
+        const formatted = detectAndFormatJSON(text);
+
+        if (formatted !== text) {
+          // Contains JSON, use innerHTML
+          contentDiv.innerHTML = formatted;
+        } else {
+          // Parse markdown for assistant messages
+          contentDiv.innerHTML = marked.parse(text);
+        }
+      }
+
+      async function sendMessage() {
+        const input = document.getElementById("chatInput");
+        const sendBtn = document.getElementById("sendBtn");
+        const navn = document.getElementById("navnInput").value.trim();
+        const message = input.value.trim();
+
+        if (!message || isStreaming) return;
+        if (!navn) {
+          alert("Vennligst fyll inn navn først");
+          return;
+        }
+
+        // Copy attached files for this message
+        const messageFiles = [...attachedFiles];
+
+        // Add user message with file attachments shown
+        addMessage("user", message, false, messageFiles);
+        input.value = "";
+        input.style.height = "auto";
+
+        // Clear file attachments after sending
+        attachedFiles = [];
+        document.getElementById("filePreviewContainer").innerHTML = "";
+        updateFilePreviewVisibility();
+
+        // Disable input
+        sendBtn.disabled = true;
+        input.disabled = true;
+        isStreaming = true;
+        setStatus("streaming", "🌊 Streamer...");
+
+        // Create assistant message for streaming
+        currentStreamingMessage = addMessage("assistant", "", true);
+        let accumulatedText = "";
+
+        try {
+          // Determine endpoint and body based on context:
+          // - If answering an interrupt: use /runs/{thread_id}/stream with {answer: ...}
+          // - If continuing conversation: use /runs/stream with {message, navn, thread_id}
+          let url,
+            body,
+            headers = {};
+
+          console.log("🔍 Debug:", {
+            hasActiveInterrupt,
+            threadId,
+            waitingForAnswer,
+            hasFiles: messageFiles.length > 0,
+          });
+
+          if (hasActiveInterrupt && threadId) {
+            // Answering an interrupt - use resume endpoint (no files)
+            url = `${API_BASE_URL}/runs/${threadId}/stream`;
+            body = JSON.stringify({ answer: message });
+            headers["Content-Type"] = "application/json";
+            console.log("📌 Using RESUME endpoint:", url);
+          } else if (messageFiles.length > 0) {
+            // Has file attachments - use FormData
+            url = `${API_BASE_URL}/runs/stream`;
+            const formData = new FormData();
+            formData.append("message", message);
+            formData.append("navn", navn);
+            if (threadId) {
+              formData.append("thread_id", threadId);
+            }
+            messageFiles.forEach((file, index) => {
+              formData.append("files", file);
+            });
+            body = formData;
+            // Don't set Content-Type - browser will set it with boundary
+            console.log("📌 Using STREAM endpoint with files:", url);
+          } else {
+            // Regular text message - use JSON
+            body = threadId
+              ? JSON.stringify({ message, navn, thread_id: threadId })
+              : JSON.stringify({ message, navn });
+            url = `${API_BASE_URL}/runs/stream`;
+            headers["Content-Type"] = "application/json";
+            console.log("📌 Using STREAM endpoint:", url);
+          }
+
+          const response = await fetch(url, {
+            method: "POST",
+            headers: headers,
+            body: body,
+          });
+
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+
+            const chunk = decoder.decode(value);
+            const lines = chunk.split("\n");
+
+            for (const line of lines) {
+              if (line.startsWith("event:")) continue;
+
+              if (line.startsWith("data:")) {
+                const data = JSON.parse(line.substring(5).trim());
+                eventCount++;
+                updateStats();
+
+                if (data.type === "token") {
+                  accumulatedText += data.content;
+                  updateMessageContent(
+                    currentStreamingMessage,
+                    accumulatedText
+                  );
+                  tokenCount++;
+                  updateStats();
+                } else if (data.thread_id && !threadId) {
+                  threadId = data.thread_id;
+                  addSystemMessage(
+                    `💬 Samtale startet (ID: ${threadId.substring(0, 8)}...)`
+                  );
+                } else if (data.question) {
+                  // Remove streaming indicator
+                  currentStreamingMessage.classList.remove("streaming");
+                  currentStreamingMessage = null;
+
+                  // Add interrupt with full data
+                  addInterruptMessage(
+                    data.question,
+                    data.options,
+                    data.context,
+                    data.clarifications
+                  );
+
+                  // Mark that we have an active interrupt
+                  hasActiveInterrupt = true;
+
+                  // If there are no predefined options/clarifications, enable input for free-form answer
+                  const hasInteractiveElements =
+                    (data.options && data.options.length > 0) ||
+                    (data.clarifications && data.clarifications.length > 0);
+
+                  if (!hasInteractiveElements) {
+                    waitingForAnswer = false;
+                    sendBtn.disabled = false;
+                    input.disabled = false;
+                    input.focus();
+                    setStatus("idle", "💬 Svar på spørsmålet...");
+                  } else {
+                    waitingForAnswer = true;
+                    setStatus("waiting", "⏸️ Velg svar");
+                  }
+                } else if (data.report) {
+                  // Show report
+                  const reportDiv = document.createElement("div");
+                  reportDiv.className = "report-preview";
+                  reportDiv.textContent = data.report;
+                  currentStreamingMessage.parentElement.appendChild(reportDiv);
+                  addSystemMessage("✅ Rapport generert!");
+                } else if (data.has_report !== undefined) {
+                  if (currentStreamingMessage) {
+                    currentStreamingMessage.classList.remove("streaming");
+                  }
+                  addSystemMessage("🎉 Fullført!");
+                }
+              }
+            }
+          }
+
+          if (currentStreamingMessage) {
+            currentStreamingMessage.classList.remove("streaming");
+          }
+
+          // Clear interrupt flag after successful completion
+          hasActiveInterrupt = false;
+
+          if (!waitingForAnswer) {
+            setStatus("idle", "Klar");
+          }
+        } catch (error) {
+          console.error("Error:", error);
+          addSystemMessage("❌ Feil: " + error.message);
+          setStatus("idle", "Klar");
+        } finally {
+          if (!waitingForAnswer) {
+            sendBtn.disabled = false;
+            input.disabled = false;
+            input.focus();
+          }
+          isStreaming = false;
+          currentStreamingMessage = null;
+        }
+      }
+
+      async function answerInterrupt(answer) {
+        waitingForAnswer = false;
+        hasActiveInterrupt = true; // We're still in interrupt mode until we send the answer
+
+        // Disable all interrupt buttons
+        const buttons = document.querySelectorAll(".interrupt-option");
+        buttons.forEach((btn) => (btn.disabled = true));
+
+        // Add user's answer as message
+        addMessage("user", answer);
+
+        // Re-enable input and send the answer (will use resume endpoint)
+        const input = document.getElementById("chatInput");
+        input.value = answer;
+        await sendMessage();
+      }
+
+      // Debug function to copy all chat content
+      function copyDebugInfo() {
+        const messagesDiv = document.getElementById("chatMessages");
+        const messages = messagesDiv.querySelectorAll(".message");
+
+        let debugText = "=== REISEREGNING CHAT DEBUG ===\n\n";
+        debugText += `Thread ID: ${threadId || "ingen"}\n`;
+        debugText += `Token Count: ${tokenCount}\n`;
+        debugText += `Event Count: ${eventCount}\n`;
+        debugText += `Is Streaming: ${isStreaming}\n`;
+        debugText += `Waiting for Answer: ${waitingForAnswer}\n`;
+        debugText += `Has Active Interrupt: ${hasActiveInterrupt}\n\n`;
+        debugText += "=== MELDINGER ===\n\n";
+
+        messages.forEach((msg, i) => {
+          const type = msg.classList.contains("user")
+            ? "USER"
+            : msg.classList.contains("system")
+            ? "SYSTEM"
+            : "ASSISTANT";
+          const content = msg.querySelector(".message-content");
+
+          debugText += `[${i + 1}] ${type}:\n`;
+          debugText += `${content.innerText}\n\n`;
+
+          // Check for interrupts
+          const interrupts = msg.querySelectorAll(".interrupt-option");
+          if (interrupts.length > 0) {
+            debugText += `  Valg: `;
+            interrupts.forEach((opt) => {
+              debugText += `"${opt.textContent.trim()}" `;
+            });
+            debugText += "\n\n";
+          }
+
+          // Check for clarifications
+          const clarifications = msg.querySelectorAll(".clarifications > div");
+          if (clarifications.length > 0) {
+            debugText += `  Clarifications:\n`;
+            clarifications.forEach((clar) => {
+              debugText += `    - ${clar.innerText}\n`;
+            });
+            debugText += "\n";
+          }
+        });
+
+        // Copy to clipboard
+        navigator.clipboard
+          .writeText(debugText)
+          .then(() => {
+            showToast("📋 Debug info kopiert!");
+          })
+          .catch((err) => {
+            console.error("Kunne ikke kopiere:", err);
+            showToast("❌ Kunne ikke kopiere");
+          });
+      }
+
+      function showToast(message) {
+        const toast = document.createElement("div");
+        toast.className = "toast";
+        toast.textContent = message;
+        document.body.appendChild(toast);
+
+        setTimeout(() => {
+          toast.remove();
+        }, 2000);
+      }
+    </script>
+  </body>
+</html>

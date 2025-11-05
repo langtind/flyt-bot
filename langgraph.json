@@ -1,0 +1,7 @@
+{
+  "dependencies": ["."],
+  "graphs": {
+    "expense_agent": "agent.graph:create_expense_agent"
+  },
+  "env": ".env"
+}

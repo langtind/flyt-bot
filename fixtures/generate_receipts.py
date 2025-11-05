@@ -1,29 +1,39 @@
 #!/usr/bin/env python3
 """Generate test receipts for San Francisco trip (Oct 25-29, 2025)"""
+from pathlib import Path
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.units import inch
 from reportlab.pdfgen import canvas
 from reportlab.lib.styles import getSampleStyleSheet
 from datetime import datetime
 
+BASE_DIR = Path(__file__).resolve().parent
+RECEIPTS_DIR = BASE_DIR / "receipts"
+RECEIPTS_DIR.mkdir(exist_ok=True)
+
+
+def _receipt_path(filename: str) -> Path:
+    """Return absolute path inside receipts directory."""
+    return RECEIPTS_DIR / filename
+
 
 def check_tonys_pizza_image():
     """Check if Tony's Pizza image exists"""
-    import os
-    if os.path.exists('receipts/tonys_pizza.jpg'):
-        size_kb = os.path.getsize('receipts/tonys_pizza.jpg') / 1024
-        print(f"✅ Found: receipts/tonys_pizza.jpg ({size_kb:.1f} KB)")
+    image_path = _receipt_path("tonys_pizza.jpg")
+    if image_path.exists():
+        size_kb = image_path.stat().st_size / 1024
+        print(f"✅ Found: receipts/{image_path.name} ({size_kb:.1f} KB)")
         return True
     else:
         print("⚠️  Missing: receipts/tonys_pizza.jpg")
-        print("   Please copy the actual receipt image to fixtures/receipts/tonys_pizza.jpg")
+        print(f"   Please copy the actual receipt image to {image_path}")
         return False
 
 
 def generate_hotel_receipt_pdf():
     """Generate Hotel Zephyr receipt PDF"""
-    filename = 'receipts/hotel_zephyr.pdf'
-    c = canvas.Canvas(filename, pagesize=letter)
+    filename = _receipt_path('hotel_zephyr.pdf')
+    c = canvas.Canvas(str(filename), pagesize=letter)
     width, height = letter
 
     # Header
@@ -88,13 +98,13 @@ def generate_hotel_receipt_pdf():
     c.drawCentredString(width/2, y - 0.2*inch, "We hope to see you again soon.")
 
     c.save()
-    print(f"✅ Generated: {filename}")
+    print(f"✅ Generated: receipts/{filename.name}")
 
 
 def generate_uber_receipt_pdf():
     """Generate Uber receipt PDF"""
-    filename = 'receipts/uber_sfo.pdf'
-    c = canvas.Canvas(filename, pagesize=letter)
+    filename = _receipt_path('uber_sfo.pdf')
+    c = canvas.Canvas(str(filename), pagesize=letter)
     width, height = letter
 
     # Header
@@ -167,13 +177,13 @@ def generate_uber_receipt_pdf():
     c.drawCentredString(width/2, y, "Questions? Visit help.uber.com")
 
     c.save()
-    print(f"✅ Generated: {filename}")
+    print(f"✅ Generated: receipts/{filename.name}")
 
 
 def generate_cafe_receipt_pdf():
     """Generate Blue Bottle Coffee receipt PDF"""
-    filename = 'receipts/blue_bottle_coffee.pdf'
-    c = canvas.Canvas(filename, pagesize=letter)
+    filename = _receipt_path('blue_bottle_coffee.pdf')
+    c = canvas.Canvas(str(filename), pagesize=letter)
     width, height = letter
 
     # Header
@@ -233,13 +243,99 @@ def generate_cafe_receipt_pdf():
     c.drawCentredString(width/2, y - 0.2*inch, "Visit us at bluebottlecoffee.com")
 
     c.save()
-    print(f"✅ Generated: {filename}")
+    print(f"✅ Generated: receipts/{filename.name}")
+
+
+def generate_private_souvenir_receipt_pdf():
+    """Generate clearly personal souvenir receipt for negative testing"""
+    filename = _receipt_path('golden_gate_souvenirs.pdf')
+    c = canvas.Canvas(str(filename), pagesize=letter)
+    width, height = letter
+
+    # Header
+    c.setFont("Helvetica-Bold", 18)
+    c.drawCentredString(width / 2, height - 1 * inch, "Golden Gate Souvenir Shop")
+    c.setFont("Helvetica", 10)
+    c.drawCentredString(width / 2, height - 1.25 * inch, "Fisherman's Wharf, San Francisco, CA")
+    c.drawCentredString(width / 2, height - 1.45 * inch, "www.goldengateshop.com • (415) 555-0138")
+
+    # Divider
+    c.line(1 * inch, height - 1.7 * inch, width - 1 * inch, height - 1.7 * inch)
+
+    # Receipt details
+    y = height - 2.1 * inch
+    c.setFont("Helvetica-Bold", 12)
+    c.drawString(1 * inch, y, "PERSONAL PURCHASE RECEIPT")
+
+    y -= 0.3 * inch
+    c.setFont("Helvetica", 10)
+    c.drawString(1 * inch, y, "Receipt #: GG-91284")
+    c.drawRightString(width - 1 * inch, y, "Date: Oct 28, 2025 19:42")
+
+    y -= 0.2 * inch
+    c.drawString(1 * inch, y, "Customer: Arild (vacation souvenir)")
+
+    # Items
+    y -= 0.45 * inch
+    c.setFont("Helvetica-Bold", 11)
+    c.drawString(1 * inch, y, "ITEMS (PERSONAL / NOT WORK RELATED)")
+    c.line(1 * inch, y - 0.05 * inch, width - 1 * inch, y - 0.05 * inch)
+
+    y -= 0.3 * inch
+    c.setFont("Helvetica", 10)
+    c.drawString(1 * inch, y, "Golden Gate Bridge Model (Collector Edition)")
+    c.drawRightString(width - 1 * inch, y, "$34.00")
+
+    y -= 0.25 * inch
+    c.drawString(1 * inch, y, "San Francisco Hoodie - Size L (Gift)")
+    c.drawRightString(width - 1 * inch, y, "$42.00")
+
+    y -= 0.25 * inch
+    c.drawString(1 * inch, y, "Tourist Postcard Pack (12 pcs)")
+    c.drawRightString(width - 1 * inch, y, "$6.00")
+
+    # Subtotal
+    y -= 0.5 * inch
+    c.setFont("Helvetica", 10)
+    c.drawString(1 * inch, y, "Subtotal")
+    c.drawRightString(width - 1 * inch, y, "$82.00")
+
+    y -= 0.25 * inch
+    c.drawString(1 * inch, y, "Sales Tax (8.5%)")
+    c.drawRightString(width - 1 * inch, y, "$6.97")
+
+    # Total
+    y -= 0.4 * inch
+    c.line(1 * inch, y, width - 1 * inch, y)
+    y -= 0.3 * inch
+    c.setFont("Helvetica-Bold", 12)
+    c.drawString(1 * inch, y, "TOTAL")
+    c.drawRightString(width - 1 * inch, y, "$88.97")
+
+    # Payment note
+    y -= 0.5 * inch
+    c.setFont("Helvetica", 9)
+    c.drawString(1 * inch, y, "Payment Method: Personal Card ••••4242")
+
+    y -= 0.3 * inch
+    c.setFillColorRGB(0.8, 0.1, 0.1)
+    c.setFont("Helvetica-Bold", 11)
+    c.drawString(1 * inch, y, "NOTE: PERSONAL SOUVENIR PURCHASE – NOT REIMBURSABLE")
+    c.setFillColorRGB(0, 0, 0)
+
+    # Footer
+    y -= 0.6 * inch
+    c.setFont("Helvetica-Oblique", 9)
+    c.drawCentredString(width / 2, y, "Thank you for visiting San Francisco!")
+
+    c.save()
+    print(f"✅ Generated: receipts/{filename.name} (personal expense)")
 
 
 def generate_conference_receipt_pdf():
     """Generate Snega AI Conference registration receipt"""
-    filename = 'receipts/snega_ai_conference.pdf'
-    c = canvas.Canvas(filename, pagesize=letter)
+    filename = _receipt_path('snega_ai_conference.pdf')
+    c = canvas.Canvas(str(filename), pagesize=letter)
     width, height = letter
 
     # Header with gradient-like effect (using lines)
@@ -354,13 +450,13 @@ def generate_conference_receipt_pdf():
     c.drawCentredString(width/2, y, "Snega AI Conference • 123 Market St, San Francisco, CA 94103")
 
     c.save()
-    print(f"✅ Generated: {filename}")
+    print(f"✅ Generated: receipts/{filename.name}")
 
 
 def generate_flight_receipt_pdf():
     """Generate SAS flight receipt PDF Oslo-San Francisco round trip"""
-    filename = 'receipts/sas_flight_osl_sfo.pdf'
-    c = canvas.Canvas(filename, pagesize=letter)
+    filename = _receipt_path('sas_flight_osl_sfo.pdf')
+    c = canvas.Canvas(str(filename), pagesize=letter)
     width, height = letter
 
     # Header
@@ -476,7 +572,7 @@ def generate_flight_receipt_pdf():
     c.drawCentredString(width/2, y - 0.2*inch, "Thank you for flying with SAS!")
 
     c.save()
-    print(f"✅ Generated: {filename}")
+    print(f"✅ Generated: receipts/{filename.name}")
 
 
 if __name__ == "__main__":
@@ -489,6 +585,7 @@ if __name__ == "__main__":
     generate_hotel_receipt_pdf()
     generate_uber_receipt_pdf()
     generate_cafe_receipt_pdf()
+    generate_private_souvenir_receipt_pdf()
 
     print()
     print("✅ All receipts ready!")
@@ -505,6 +602,7 @@ if __name__ == "__main__":
     print("    - uber_sfo.pdf (airport transport, $55.00)")
     print("    - tonys_pizza.jpg (dinner photo, $51.60)")
     print("    - blue_bottle_coffee.pdf (breakfast, $11.14)")
+    print("    - golden_gate_souvenirs.pdf (personal souvenir purchase, $88.97 – NOT reimbursable)")
     print()
     print("Total expenses: $2,700.16 USD (~29,500 NOK)")
     print()

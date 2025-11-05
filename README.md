@@ -20,11 +20,34 @@ cp .env.example .env
 
 ```bash
 # Terminal 1: Start API server
-uv run uvicorn api.main:app --reload
+uv run uvicorn api.main:app --reload --port 8000
 
 # Terminal 2: Run CLI client
 uv run python cli/run.py --file sample.txt --navn "Your Name" --sted Oslo
+
+# OR: Test streaming in browser
+# Open test_streaming.html in browser
 ```
+
+## 🌊 NEW: Streaming Support
+
+Denne appen støtter nå **real-time streaming** for en førsteklasses brukeropplevelse!
+
+**Quick start:**
+
+1. Start server: `uv run uvicorn api.main:app --reload --port 8000`
+2. Åpne browser: **http://localhost:8000/demo** 🎯
+3. Se LLM tokens og agent progress i sanntid!
+
+**Features:**
+
+- ✅ Stream LLM tokens mens de genereres
+- ✅ Vis node execution progress
+- ✅ Real-time status updates
+- ✅ Server-Sent Events (SSE) protocol
+- ✅ Ferdig HTML demo interface
+
+Se [STREAMING_GUIDE.md](STREAMING_GUIDE.md) for komplett dokumentasjon.
 
 ## Testing
 
@@ -47,6 +70,10 @@ uv run uvicorn api.main:app --reload
 
 # 2. In another terminal, run CLI
 uv run python cli/run.py --file sample.txt --navn "Arild" --sted Oslo
+# With all business fixtures
+uv run python cli/run.py --test-fixtures --navn "Arild"
+# Fixtures + a clearly private souvenir (for guardrail testing)
+uv run python cli/run.py --test-fixtures-with-private --navn "Arild"
 
 # Example interaction:
 # 📄 Laster opp kvittering fra sample.txt...
@@ -97,15 +124,19 @@ reiseregning/
 ## Troubleshooting
 
 **"ModuleNotFoundError"**
+
 - Run `uv sync` to install dependencies
 
 **"OPENAI_API_KEY not set"**
+
 - Copy `.env.example` to `.env`
 - Add your API key to `.env`
 
 **"Connection refused"**
+
 - Make sure API server is running (`uv run uvicorn api.main:app`)
 
 **Tests failing**
+
 - Check that `.env` has valid OPENAI_API_KEY
 - LLM tests may be flaky - retry once

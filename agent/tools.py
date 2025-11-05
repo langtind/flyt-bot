@@ -1,4 +1,5 @@
 """Agent tools for expense processing"""
+
 import os
 import base64
 import requests
@@ -18,25 +19,129 @@ load_dotenv()
 
 class ParsedReceipt(BaseModel):
     """Structured receipt data extracted by LLM"""
+
     merchant: str | None = Field(None, description="Business/merchant name")
     date: str | None = Field(None, description="Transaction date in YYYY-MM-DD format")
     total: float | None = Field(None, description="Total amount as number")
-    currency: str | None = Field(None, description="ISO currency code (NOK, EUR, USD, etc.)")
+    currency: str | None = Field(
+        None, description="ISO currency code (NOK, EUR, USD, etc.)"
+    )
+
+
+# === JSON Export Schema (Strict Pydantic models for type-safe JSON) ===
+
+
+class ReceiptExport(BaseModel):
+    """Strict schema for receipt in JSON export"""
+
+    merchant: str = Field(..., description="Business/merchant name")
+    date: str = Field(..., description="Transaction date in YYYY-MM-DD format")
+    total: float = Field(..., description="Original amount")
+    currency: str = Field(..., description="ISO currency code (NOK, EUR, USD, etc.)")
+    converted_amount: float | None = Field(
+        None, description="Amount converted to NOK (if foreign currency)"
+    )
+    rate: float | None = Field(None, description="Exchange rate used for conversion")
+    category: str | None = Field(None, description="Expense category (optional)")
+    notes: str | None = Field(None, description="Additional notes (optional)")
+
+
+class EmployeeMetadata(BaseModel):
+    """Employee information"""
+
+    navn: str = Field(..., description="Employee name")
+    email: str | None = Field(None, description="Employee email (optional)")
+    department: str | None = Field(None, description="Department (optional)")
+
+
+class ReportMetadata(BaseModel):
+    """Report metadata"""
+
+    generated_at: str = Field(..., description="ISO timestamp of generation")
+    generated_by: str = Field(
+        default="Reiseregning Agent", description="System that generated report"
+    )
+    version: str = Field(default="1.0", description="Report schema version")
+    employee: EmployeeMetadata = Field(..., description="Employee information")
+
+
+class TravelExport(BaseModel):
+    """Travel information for export"""
+
+    purpose: str = Field(..., description="Purpose of travel (work-related)")
+    destination: str = Field(..., description="Destination city/location")
+    start_date: str | None = Field(None, description="Travel start date (YYYY-MM-DD)")
+    end_date: str | None = Field(None, description="Travel end date (YYYY-MM-DD)")
+    duration_days: int | None = Field(None, description="Number of days/nights")
+    transport_methods: list[str] | None = Field(
+        None, description="Transport methods used (fly, bil, tog, etc.)"
+    )
+    drove_car: bool | None = Field(None, description="Whether car was driven")
+    km: int | None = Field(None, description="Kilometers driven (if drove_car=True)")
+    km_rate: float | None = Field(None, description="Rate per kilometer (NOK/km)")
+    km_allowance: float | None = Field(
+        None, description="Total mileage allowance in NOK"
+    )
+    toll_amount: float | None = Field(None, description="Toll/bompenger amount in NOK")
+    start_location: str | None = Field(None, description="Start location for car trip")
+    end_location: str | None = Field(None, description="End location for car trip")
+    has_daily_allowance: bool | None = Field(
+        None, description="Whether daily allowance applies"
+    )
+    notes: str | None = Field(None, description="Additional travel notes")
+
+
+class ReportSummary(BaseModel):
+    """Summary statistics"""
+
+    total_receipts: int = Field(..., description="Number of receipts")
+    total_amount_nok: float = Field(..., description="Total amount in NOK")
+    currencies_used: list[str] = Field(..., description="List of currencies used")
+
+
+class ExpenseReportExport(BaseModel):
+    """Complete expense report export schema - STRICT TYPE-SAFE JSON"""
+
+    metadata: ReportMetadata = Field(..., description="Report metadata")
+    travel: TravelExport = Field(..., description="Travel information")
+    receipts: list[ReceiptExport] = Field(..., description="List of receipts")
+    summary: ReportSummary = Field(..., description="Summary statistics")
+
+
+# === End JSON Export Schema ===
 
 
 class TravelContext(BaseModel):
     """Structured travel information extracted from free-form user description"""
+
     destination: str | None = Field(None, description="Destination city/location")
-    purpose: str | None = Field(None, description="Purpose of travel (must be work-related)")
-    transport: str | None = Field(None, description="Transport method: bil, fly, tog, or null if not mentioned")
-    duration_days: int | None = Field(None, description="Number of days/nights, or 0 for day trip")
-    has_overnight: bool | None = Field(None, description="True if overnight stay, False for day trip")
-    has_expenses: bool | None = Field(None, description="False if user says no expenses/combined private, else True or None")
-    drove_car: bool | None = Field(None, description="True if user mentions driving car")
+    purpose: str | None = Field(
+        None, description="Purpose of travel (must be work-related)"
+    )
+    transport: str | None = Field(
+        None, description="Transport method: bil, fly, tog, or null if not mentioned"
+    )
+    duration_days: int | None = Field(
+        None, description="Number of days/nights, or 0 for day trip"
+    )
+    has_overnight: bool | None = Field(
+        None, description="True if overnight stay, False for day trip"
+    )
+    has_expenses: bool | None = Field(
+        None,
+        description="False if user says no expenses/combined private, else True or None",
+    )
+    drove_car: bool | None = Field(
+        None, description="True if user mentions driving car"
+    )
     km: int | None = Field(None, description="Kilometers driven if mentioned")
-    route: str | None = Field(None, description="Route description if mentioned (e.g., 'Oslo to Malmö')")
+    route: str | None = Field(
+        None, description="Route description if mentioned (e.g., 'Oslo to Malmö')"
+    )
     date: str | None = Field(None, description="Travel date in YYYY-MM-DD if mentioned")
-    additional_notes: str | None = Field(None, description="Any other relevant information")
+    additional_notes: str | None = Field(
+        None, description="Any other relevant information"
+    )
 
 
 class Clarification(BaseModel):
@@ -61,12 +166,21 @@ class Clarification(BaseModel):
             "help_text": "Velg alle som du betalte selv og skal refunderes"
         }
     """
-    id: str = Field(..., description="Unique identifier for this question (e.g., 'payment_method')")
-    kind: str = Field(..., description="Question type: yes_no, single_select, multi_select, freetext")
+
+    id: str = Field(
+        ..., description="Unique identifier for this question (e.g., 'payment_method')"
+    )
+    kind: str = Field(
+        ..., description="Question type: yes_no, single_select, multi_select, freetext"
+    )
     prompt: str = Field(..., description="The question text displayed to user")
-    options: list[dict[str, str]] = Field(default_factory=list, description="List of {id, label} dicts for select types")
+    options: list[dict[str, str]] = Field(
+        default_factory=list, description="List of {id, label} dicts for select types"
+    )
     required: bool = Field(default=True, description="Whether answer is required")
-    help_text: str = Field(default="", description="Optional help text shown below question")
+    help_text: str = Field(
+        default="", description="Optional help text shown below question"
+    )
 
 
 def _extract_text_from_pdf(pdf_data: bytes) -> str:
@@ -107,14 +221,16 @@ def _compress_image(image_data: bytes, max_size_kb: int = 80) -> bytes:
         img = Image.open(BytesIO(image_data))
 
         # Convert to RGB if needed
-        if img.mode in ('RGBA', 'LA', 'P'):
-            background = Image.new('RGB', img.size, (255, 255, 255))
-            if img.mode == 'P':
-                img = img.convert('RGBA')
-            background.paste(img, mask=img.split()[-1] if img.mode in ('RGBA', 'LA') else None)
+        if img.mode in ("RGBA", "LA", "P"):
+            background = Image.new("RGB", img.size, (255, 255, 255))
+            if img.mode == "P":
+                img = img.convert("RGBA")
+            background.paste(
+                img, mask=img.split()[-1] if img.mode in ("RGBA", "LA") else None
+            )
             img = background
-        elif img.mode != 'RGB':
-            img = img.convert('RGB')
+        elif img.mode != "RGB":
+            img = img.convert("RGB")
 
         # Resize if very large (max 1024px width)
         max_width = 1024
@@ -130,7 +246,7 @@ def _compress_image(image_data: bytes, max_size_kb: int = 80) -> bytes:
         while quality > 20:
             output.seek(0)
             output.truncate()
-            img.save(output, format='JPEG', quality=quality, optimize=True)
+            img.save(output, format="JPEG", quality=quality, optimize=True)
 
             size_kb = output.tell() / 1024
             if size_kb <= max_size_kb:
@@ -167,10 +283,7 @@ def parse_receipt(input_data: str) -> ParsedReceipt:
     Returns:
         ParsedReceipt with extracted data (fields may be None if not found)
     """
-    llm = ChatOpenAI(
-        model="gpt-4o",
-        api_key=os.getenv("OPENAI_API_KEY")
-    )
+    llm = ChatOpenAI(model="gpt-4o", api_key=os.getenv("OPENAI_API_KEY"))
 
     # Use structured output
     structured_llm = llm.with_structured_output(ParsedReceipt)
@@ -184,7 +297,7 @@ def parse_receipt(input_data: str) -> ParsedReceipt:
             file_data = base64.b64decode(input_data)
 
             # Check if PDF or image
-            if file_data.startswith(b'%PDF'):
+            if file_data.startswith(b"%PDF"):
                 # PDF file
                 text = _extract_text_from_pdf(file_data)
 
@@ -225,7 +338,7 @@ Return structured data (fields may be null if not found):
                 compressed_data = _compress_image(file_data, max_size_kb=80)
 
                 # Convert to base64 for vision API
-                image_b64 = base64.b64encode(compressed_data).decode('utf-8')
+                image_b64 = base64.b64encode(compressed_data).decode("utf-8")
 
                 # Use LangChain's HumanMessage format for vision
                 message = HumanMessage(
@@ -238,12 +351,12 @@ Return structured data (fields may be null if not found):
 - total: The total amount as a number
 - currency: ISO currency code (EUR, NOK, USD, etc.)
 
-If you cannot find a field, set it to null."""
+If you cannot find a field, set it to null.""",
                         },
                         {
                             "type": "image_url",
-                            "image_url": {"url": f"data:image/jpeg;base64,{image_b64}"}
-                        }
+                            "image_url": {"url": f"data:image/jpeg;base64,{image_b64}"},
+                        },
                     ]
                 )
 
@@ -276,16 +389,36 @@ If you cannot find a field, return null for that field.
 
 class TravelInfoExtraction(BaseModel):
     """Structured extraction of travel information from receipts"""
-    destination: str | None = Field(description="City or country extracted from hotel names, flight routes, merchant locations")
-    start_date: str | None = Field(description="Earliest date from receipts or flight departure (YYYY-MM-DD)")
-    end_date: str | None = Field(description="Latest date or flight return (YYYY-MM-DD)")
-    purpose: str | None = Field(description="Business purpose - extract exact conference/event name if present")
-    duration_nights: int = Field(description="Number of nights stayed (NOT days). 3-day trip = 2 nights")
-    transport_methods: list[str] = Field(default_factory=list, description="Transport methods extracted from merchant names: fly, taxi, train, car rental")
-    has_hotel: bool = Field(default=False, description="Does the trip include a hotel receipt?")
-    has_conference: bool = Field(default=False, description="Is there a conference registration?")
+
+    destination: str | None = Field(
+        description="City or country extracted from hotel names, flight routes, merchant locations"
+    )
+    start_date: str | None = Field(
+        description="Earliest date from receipts or flight departure (YYYY-MM-DD)"
+    )
+    end_date: str | None = Field(
+        description="Latest date or flight return (YYYY-MM-DD)"
+    )
+    purpose: str | None = Field(
+        description="Business purpose - extract exact conference/event name if present"
+    )
+    duration_nights: int = Field(
+        description="Number of nights stayed (NOT days). 3-day trip = 2 nights"
+    )
+    transport_methods: list[str] = Field(
+        default_factory=list,
+        description="Transport methods extracted from merchant names: fly, taxi, train, car rental",
+    )
+    has_hotel: bool = Field(
+        default=False, description="Does the trip include a hotel receipt?"
+    )
+    has_conference: bool = Field(
+        default=False, description="Is there a conference registration?"
+    )
     confidence: str = Field(description="Confidence level: high, medium, or low")
-    missing_info: list[str] = Field(default_factory=list, description="What information is still needed from user")
+    missing_info: list[str] = Field(
+        default_factory=list, description="What information is still needed from user"
+    )
 
 
 @tool
@@ -377,7 +510,7 @@ def parse_travel_description(description: str) -> TravelContext:
     llm = ChatOpenAI(
         model="gpt-4o",
         temperature=0.3,  # Low for consistent structured extraction
-        api_key=os.getenv("OPENAI_API_KEY")
+        api_key=os.getenv("OPENAI_API_KEY"),
     )
 
     structured_llm = llm.with_structured_output(TravelContext)
@@ -415,7 +548,9 @@ Set fields to null if not mentioned in the description.
 
 
 @tool
-def ask_user(question: str, context: str = "", clarifications: list[dict] = None) -> str:
+def ask_user(
+    question: str, context: str = "", clarifications: list[dict] = None
+) -> str:
     """
     Ask the user for information with optional structured sub-questions.
     Pauses agent execution until user responds.
@@ -461,10 +596,7 @@ def ask_user(question: str, context: str = "", clarifications: list[dict] = None
         User's answer as string (can be freetext or structured, agent can parse both)
     """
     # Build interrupt payload
-    payload = {
-        "question": question,
-        "context": context
-    }
+    payload = {"question": question, "context": context}
 
     # Add clarifications if provided
     if clarifications:
@@ -480,8 +612,11 @@ def ask_user(question: str, context: str = "", clarifications: list[dict] = None
 # Currency rate cache: {(from_currency, to_currency, date): rate_data}
 _currency_rate_cache = {}
 
+
 @tool
-def convert_currency(amount: float, from_currency: str, to_currency: str, date: str) -> dict:
+def convert_currency(
+    amount: float, from_currency: str, to_currency: str, date: str
+) -> dict:
     """
     Convert amount between currencies using historical exchange rates.
 
@@ -522,15 +657,12 @@ def convert_currency(amount: float, from_currency: str, to_currency: str, date: 
             "converted_amount": amount * cached_data["rate"],
             "converted_currency": to_currency,
             "rate": cached_data["rate"],
-            "rate_date": cached_data["rate_date"]
+            "rate_date": cached_data["rate_date"],
         }
 
     # Use Frankfurter API (free, no API key needed, uses ECB data)
     url = f"https://api.frankfurter.app/{date}"
-    params = {
-        "from": from_currency,
-        "to": to_currency
-    }
+    params = {"from": from_currency, "to": to_currency}
 
     try:
         response = requests.get(url, params=params, timeout=30)
@@ -548,10 +680,7 @@ def convert_currency(amount: float, from_currency: str, to_currency: str, date: 
     actual_date = rates_data.get("date", date)
 
     # Cache the rate
-    _currency_rate_cache[cache_key] = {
-        "rate": rate,
-        "rate_date": actual_date
-    }
+    _currency_rate_cache[cache_key] = {"rate": rate, "rate_date": actual_date}
 
     return {
         "original_amount": amount,
@@ -559,12 +688,14 @@ def convert_currency(amount: float, from_currency: str, to_currency: str, date: 
         "converted_amount": amount * rate,
         "converted_currency": to_currency,
         "rate": rate,
-        "rate_date": actual_date
+        "rate_date": actual_date,
     }
 
 
 @tool
-def validate_expense_data(receipts: list[dict], travel_data: dict, metadata: dict) -> dict:
+def validate_expense_data(
+    receipts: list[dict], travel_data: dict, metadata: dict
+) -> dict:
     """
     Validate expense report data before generating final report.
 
@@ -594,55 +725,98 @@ def validate_expense_data(receipts: list[dict], travel_data: dict, metadata: dic
     warnings = []
 
     # Check required metadata
-    if not metadata.get('navn'):
+    if not metadata.get("navn"):
         issues.append("Mangler navn på den reisende")
 
     # Check required travel data
-    if not travel_data.get('purpose'):
+    if not travel_data.get("purpose"):
         issues.append("Formål med reisen er ikke spesifisert")
 
-    if not travel_data.get('destination'):
+    if not travel_data.get("destination"):
         issues.append("Destinasjon mangler")
+
+    # CRITICAL: Skatteetaten § 5-1-3 - "dokumentasjonsplikt"
+    # If user wants REFUND for expenses → MUST have receipts!
+    #
+    # Valid scenarios WITHOUT receipts:
+    # 1. Only claiming mileage allowance (km-godtgjørelse) - no receipts needed
+    # 2. No refund claim at all (everything company-paid) - this is just a travel report
+
+    has_receipts = receipts and len(receipts) > 0
+    only_mileage = travel_data.get("drove_car") and not has_receipts
+    claims_refund = travel_data.get("has_expenses", False) or travel_data.get(
+        "claims_refund", False
+    )
+
+    # If user explicitly claims to have expenses/wants refund BUT provides NO receipts
+    if claims_refund and not has_receipts and not only_mileage:
+        issues.append(
+            "⚠️ MANGLER KVITTERINGER: Du ønsker refusjon for utlegg, men ingen kvitteringer er lastet opp. "
+            "Skatteetaten § 5-1-3 krever dokumentasjon for alle refusjonskrav. "
+            "Enten: (1) Last opp kvitteringer, eller (2) hvis firmaet betalte alt, trenger du ikke refusjon."
+        )
 
     # Check receipts for reasonableness (not too strict!)
     for i, receipt in enumerate(receipts, 1):
-        amount = receipt.get('total', 0)
+        amount = receipt.get("total", 0)
 
         # Only flag extremely unreasonable amounts (very loose check)
         if amount > 10000:
-            warnings.append(f"Kvittering {i}: Beløp {amount} virker høyt. Er dette riktig?")
+            warnings.append(
+                f"Kvittering {i}: Beløp {amount} virker høyt. Er dette riktig?"
+            )
 
         # Check for missing critical data
-        if not receipt.get('date'):
+        if not receipt.get("date"):
             issues.append(f"Kvittering {i}: Mangler dato")
 
-        if not receipt.get('merchant'):
+        if not receipt.get("merchant"):
             warnings.append(f"Kvittering {i}: Mangler leverandør/sted")
 
     # Check transport logic
-    if travel_data.get('drove_car'):
-        if not travel_data.get('km'):
+    if travel_data.get("drove_car"):
+        if not travel_data.get("km"):
             issues.append("Du sa du kjørte bil, men antall km mangler")
-        if not travel_data.get('start_location') or not travel_data.get('end_location'):
+        if not travel_data.get("start_location") or not travel_data.get("end_location"):
             warnings.append("Rute (fra-til) mangler for bilreise")
 
     # Check if transport receipts exist but transport_methods not populated
-    transport_keywords = ['sas', 'norwegian', 'lufthansa', 'airline', 'uber', 'lyft', 'taxi',
-                         'nsb', 'vy', 'train', 'hertz', 'avis', 'car rental', 'flight', 'fly']
+    transport_keywords = [
+        "sas",
+        "norwegian",
+        "lufthansa",
+        "airline",
+        "uber",
+        "lyft",
+        "taxi",
+        "nsb",
+        "vy",
+        "train",
+        "hertz",
+        "avis",
+        "car rental",
+        "flight",
+        "fly",
+    ]
 
     has_transport_receipt = any(
-        any(keyword in receipt.get('merchant', '').lower() for keyword in transport_keywords)
+        any(
+            keyword in receipt.get("merchant", "").lower()
+            for keyword in transport_keywords
+        )
         for receipt in receipts
     )
 
     if has_transport_receipt:
-        transport_methods = travel_data.get('transport_methods', [])
+        transport_methods = travel_data.get("transport_methods", [])
         if not transport_methods or len(transport_methods) == 0:
-            warnings.append("Kvitteringer indikerer transport (fly/taxi), men transportmetode er ikke registrert")
+            warnings.append(
+                "Kvitteringer indikerer transport (fly/taxi), men transportmetode er ikke registrert"
+            )
 
     # Check daily allowance logic
-    if travel_data.get('has_daily_allowance'):
-        if not travel_data.get('days'):
+    if travel_data.get("has_daily_allowance"):
+        if not travel_data.get("days"):
             issues.append("Diettsatser skal beregnes, men antall døgn mangler")
 
     # Determine status
@@ -651,11 +825,7 @@ def validate_expense_data(receipts: list[dict], travel_data: dict, metadata: dic
     else:
         status = "ok"
 
-    return {
-        "status": status,
-        "issues": issues,
-        "warnings": warnings
-    }
+    return {"status": status, "issues": issues, "warnings": warnings}
 
 
 @tool
@@ -710,13 +880,19 @@ def generate_report(receipts: list[dict], travel_data: dict, metadata: dict) -> 
     if travel_data.get("drove_car"):
         md += f"**Transport:** {transport} (bil)\n\n"
         md += f"**Rute:** {travel_data.get('start_location', 'N/A')} → {travel_data.get('end_location', 'N/A')}\n\n"
-        km = travel_data.get('km', 0)
+        km = travel_data.get("km", 0)
         md += f"**Kilometer:** {km} km\n\n"
         # Calculate mileage allowance (2025 rate: 4.70 kr/km for first 10000 km)
         if km > 0:
             km_rate = 4.70
             km_allowance = km * km_rate
-            md += f"**Kjøregodtgjørelse:** {km_allowance:.2f} NOK (@ {km_rate} kr/km)\n\n"
+            md += (
+                f"**Kjøregodtgjørelse:** {km_allowance:.2f} NOK (@ {km_rate} kr/km)\n\n"
+            )
+        # Add toll/bompenger if specified
+        toll_amount = travel_data.get("toll_amount", 0)
+        if toll_amount and toll_amount > 0:
+            md += f"**Bompenger:** {toll_amount:.2f} NOK\n\n"
     else:
         md += f"**Transport:** {transport}\n\n"
 
@@ -731,21 +907,23 @@ def generate_report(receipts: list[dict], travel_data: dict, metadata: dict) -> 
         md += "|------|-------------|-------|-------|\n"
 
         total_nok = 0.0
+        receipts_with_notes = []  # Track receipts that have notes
 
-        for receipt in receipts:
-            date = receipt.get('date', 'N/A')
-            merchant = receipt.get('merchant', 'N/A')
-            amount = receipt.get('total', 0)
-            currency = receipt.get('currency', 'NOK')
+        for idx, receipt in enumerate(receipts):
+            date = receipt.get("date", "N/A")
+            merchant = receipt.get("merchant", "N/A")
+            amount = receipt.get("total", 0)
+            currency = receipt.get("currency", "NOK")
+            notes = receipt.get("notes")  # Get optional notes
 
             # Format amount display
-            if currency == 'NOK':
+            if currency == "NOK":
                 amount_display = f"{amount:.2f} NOK"
                 amount_nok = amount
-                nok_display = f"{amount:.2f} NOK"
-            elif 'converted_amount' in receipt and 'rate' in receipt:
-                amount_nok = receipt['converted_amount']
-                rate = receipt['rate']
+                nok_display = "-"  # No conversion needed for NOK
+            elif "converted_amount" in receipt and "rate" in receipt:
+                amount_nok = receipt["converted_amount"]
+                rate = receipt["rate"]
                 amount_display = f"{amount:.2f} {currency}"
                 nok_display = f"{amount_nok:.2f} NOK (kurs: {rate})"
             else:
@@ -756,20 +934,38 @@ def generate_report(receipts: list[dict], travel_data: dict, metadata: dict) -> 
             md += f"| {date} | {merchant} | {amount_display} | {nok_display} |\n"
             total_nok += amount_nok
 
+            # Track if this receipt has notes
+            if notes:
+                receipts_with_notes.append((idx + 1, merchant, notes))
+
         md += "\n"
 
+        # Add notes section if any receipts have notes
+        if receipts_with_notes:
+            md += "### Tilleggsinformasjon\n\n"
+            for num, merchant, notes in receipts_with_notes:
+                md += f"**{num}. {merchant}:** {notes}\n\n"
+
     # Add mileage allowance to total if applicable
-    if travel_data.get("drove_car") and travel_data.get('km', 0) > 0:
-        km_allowance = travel_data.get('km', 0) * 4.70
+    if travel_data.get("drove_car") and travel_data.get("km", 0) > 0:
+        km_allowance = travel_data.get("km", 0) * 4.70
         total_nok += km_allowance
+
+    # Add toll/bompenger to total if applicable
+    toll_amount = travel_data.get("toll_amount", 0)
+    if toll_amount and toll_amount > 0:
+        total_nok += toll_amount
 
     # Add daily allowance (diettsatser) if applicable
     daily_allowance = 0.0
-    if travel_data.get("has_daily_allowance") and travel_data.get('days', 0) > 0:
-        days = travel_data.get('days', 0)
+    if travel_data.get("has_daily_allowance") and travel_data.get("days", 0) > 0:
+        days = travel_data.get("days", 0)
         # 2025 rates: 356 NOK/day domestic, higher for international
-        destination = travel_data.get('destination', '')
-        is_norway = any(city in destination.lower() for city in ['oslo', 'bergen', 'trondheim', 'stavanger', 'norge', 'norway'])
+        destination = travel_data.get("destination", "")
+        is_norway = any(
+            city in destination.lower()
+            for city in ["oslo", "bergen", "trondheim", "stavanger", "norge", "norway"]
+        )
 
         if is_norway:
             rate = 356  # Domestic rate 2025
@@ -797,7 +993,13 @@ def generate_report(receipts: list[dict], travel_data: dict, metadata: dict) -> 
 
 
 @tool
-def generate_pdf(report_markdown: str, receipts: list[dict] = None, travel_data: dict = None, metadata: dict = None, output_path: str = "reiseregning.pdf") -> str:
+def generate_pdf(
+    report_markdown: str,
+    receipts: list[dict] = None,
+    travel_data: dict = None,
+    metadata: dict = None,
+    output_path: str = "reiseregning.pdf",
+) -> str:
     """
     Generate professional PDF expense report from markdown and data.
 
@@ -822,7 +1024,13 @@ def generate_pdf(report_markdown: str, receipts: list[dict] = None, travel_data:
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
     from reportlab.lib.units import cm
-    from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
+    from reportlab.platypus import (
+        SimpleDocTemplate,
+        Table,
+        TableStyle,
+        Paragraph,
+        Spacer,
+    )
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.ttfonts import TTFont
     from datetime import datetime
@@ -837,38 +1045,40 @@ def generate_pdf(report_markdown: str, receipts: list[dict] = None, travel_data:
         parsed_metadata = {}
 
         # Extract employee name
-        name_match = re.search(r'\*\*Navn:\*\*\s*(.+)', report_markdown)
+        name_match = re.search(r"\*\*Navn:\*\*\s*(.+)", report_markdown)
         if name_match:
-            parsed_metadata['navn'] = name_match.group(1).strip()
+            parsed_metadata["navn"] = name_match.group(1).strip()
 
         # Extract travel info
-        purpose_match = re.search(r'\*\*Formål:\*\*\s*(.+)', report_markdown)
+        purpose_match = re.search(r"\*\*Formål:\*\*\s*(.+)", report_markdown)
         if purpose_match:
-            parsed_travel['purpose'] = purpose_match.group(1).strip()
+            parsed_travel["purpose"] = purpose_match.group(1).strip()
 
-        dest_match = re.search(r'\*\*Destinasjon:\*\*\s*(.+)', report_markdown)
+        dest_match = re.search(r"\*\*Destinasjon:\*\*\s*(.+)", report_markdown)
         if dest_match:
-            parsed_travel['destination'] = dest_match.group(1).strip()
+            parsed_travel["destination"] = dest_match.group(1).strip()
 
-        transport_match = re.search(r'\*\*Transport:\*\*\s*(.+)', report_markdown)
+        transport_match = re.search(r"\*\*Transport:\*\*\s*(.+)", report_markdown)
         if transport_match:
             transport_str = transport_match.group(1).strip()
             if transport_str != "Ikke spesifisert":
-                parsed_travel['transport_methods'] = [t.strip() for t in transport_str.split(',')]
+                parsed_travel["transport_methods"] = [
+                    t.strip() for t in transport_str.split(",")
+                ]
 
         # Parse table rows
-        table_pattern = r'\|\s*(\d{4}-\d{2}-\d{2})\s*\|\s*(.+?)\s*\|\s*([\d.]+)\s+(\w+)\s*\|\s*([\d.]+)\s+NOK(?:\s*\(kurs:\s*([\d.]+)\))?\s*\|'
+        table_pattern = r"\|\s*(\d{4}-\d{2}-\d{2})\s*\|\s*(.+?)\s*\|\s*([\d.]+)\s+(\w+)\s*\|\s*([\d.]+)\s+NOK(?:\s*\(kurs:\s*([\d.]+)\))?\s*\|"
         for match in re.finditer(table_pattern, report_markdown):
             date, merchant, amount, currency, nok_amount, rate = match.groups()
             receipt = {
-                'date': date,
-                'merchant': merchant.strip(),
-                'total': float(amount),
-                'currency': currency,
-                'converted_amount': float(nok_amount),
+                "date": date,
+                "merchant": merchant.strip(),
+                "total": float(amount),
+                "currency": currency,
+                "converted_amount": float(nok_amount),
             }
             if rate:
-                receipt['rate'] = float(rate)
+                receipt["rate"] = float(rate)
             parsed_receipts.append(receipt)
 
         # Use parsed data if original is None
@@ -888,46 +1098,63 @@ def generate_pdf(report_markdown: str, receipts: list[dict] = None, travel_data:
         metadata = {}
 
     # Create PDF document
-    doc = SimpleDocTemplate(output_path, pagesize=A4, rightMargin=2*cm, leftMargin=2*cm, topMargin=2*cm, bottomMargin=2*cm)
+    doc = SimpleDocTemplate(
+        output_path,
+        pagesize=A4,
+        rightMargin=2 * cm,
+        leftMargin=2 * cm,
+        topMargin=2 * cm,
+        bottomMargin=2 * cm,
+    )
     story = []
 
     # Styles
     styles = getSampleStyleSheet()
     title_style = ParagraphStyle(
-        'CustomTitle',
-        parent=styles['Heading1'],
+        "CustomTitle",
+        parent=styles["Heading1"],
         fontSize=24,
-        textColor=colors.HexColor('#2c3e50'),
+        textColor=colors.HexColor("#2c3e50"),
         spaceAfter=30,
     )
     heading_style = ParagraphStyle(
-        'CustomHeading',
-        parent=styles['Heading2'],
+        "CustomHeading",
+        parent=styles["Heading2"],
         fontSize=14,
-        textColor=colors.HexColor('#34495e'),
+        textColor=colors.HexColor("#34495e"),
         spaceAfter=12,
         spaceBefore=12,
     )
-    normal_style = styles['Normal']
+    normal_style = styles["Normal"]
 
     # Title
     story.append(Paragraph("Reiseregning", title_style))
-    story.append(Spacer(1, 0.5*cm))
+    story.append(Spacer(1, 0.5 * cm))
 
     # Report date
     report_date = datetime.now().strftime("%d.%m.%Y")
     story.append(Paragraph(f"<b>Opprettet:</b> {report_date}", normal_style))
-    story.append(Spacer(1, 0.5*cm))
+    story.append(Spacer(1, 0.5 * cm))
 
     # Employee info
     story.append(Paragraph("Ansatt", heading_style))
     story.append(Paragraph(f"<b>Navn:</b> {metadata.get('navn', 'N/A')}", normal_style))
-    story.append(Spacer(1, 0.5*cm))
+    story.append(Spacer(1, 0.5 * cm))
 
     # Travel information
     story.append(Paragraph("Reiseinformasjon", heading_style))
-    story.append(Paragraph(f"<b>Formål:</b> {travel_data.get('purpose', 'Ikke spesifisert')}", normal_style))
-    story.append(Paragraph(f"<b>Destinasjon:</b> {travel_data.get('destination', 'Ikke spesifisert')}", normal_style))
+    story.append(
+        Paragraph(
+            f"<b>Formål:</b> {travel_data.get('purpose', 'Ikke spesifisert')}",
+            normal_style,
+        )
+    )
+    story.append(
+        Paragraph(
+            f"<b>Destinasjon:</b> {travel_data.get('destination', 'Ikke spesifisert')}",
+            normal_style,
+        )
+    )
 
     # Transport
     transport_methods = travel_data.get("transport_methods", [])
@@ -940,7 +1167,7 @@ def generate_pdf(report_markdown: str, receipts: list[dict] = None, travel_data:
         transport = "Ikke spesifisert"
 
     story.append(Paragraph(f"<b>Transport:</b> {transport}", normal_style))
-    story.append(Spacer(1, 0.5*cm))
+    story.append(Spacer(1, 0.5 * cm))
 
     # Expenses table
     story.append(Paragraph("Utlegg", heading_style))
@@ -950,22 +1177,22 @@ def generate_pdf(report_markdown: str, receipts: list[dict] = None, travel_data:
         total_nok = 0.0
     else:
         # Build table data
-        table_data = [['Dato', 'Beskrivelse', 'Beløp', 'I NOK']]
+        table_data = [["Dato", "Beskrivelse", "Beløp", "I NOK"]]
 
         total_nok = 0.0
         for receipt in receipts:
-            date = receipt.get('date', 'N/A')
-            merchant = receipt.get('merchant', 'N/A')
-            amount = receipt.get('total', 0)
-            currency = receipt.get('currency', 'NOK')
+            date = receipt.get("date", "N/A")
+            merchant = receipt.get("merchant", "N/A")
+            amount = receipt.get("total", 0)
+            currency = receipt.get("currency", "NOK")
 
-            if currency == 'NOK':
+            if currency == "NOK":
                 amount_display = f"{amount:.2f} NOK"
                 amount_nok = amount
-                nok_display = f"{amount:.2f} NOK"
-            elif 'converted_amount' in receipt and 'rate' in receipt:
-                amount_nok = receipt['converted_amount']
-                rate = receipt['rate']
+                nok_display = "-"  # No conversion needed
+            elif "converted_amount" in receipt and "rate" in receipt:
+                amount_nok = receipt["converted_amount"]
+                rate = receipt["rate"]
                 amount_display = f"{amount:.2f} {currency}"
                 nok_display = f"{amount_nok:.2f} NOK\n(kurs: {rate})"
             else:
@@ -977,28 +1204,47 @@ def generate_pdf(report_markdown: str, receipts: list[dict] = None, travel_data:
             total_nok += amount_nok
 
         # Create table
-        table = Table(table_data, colWidths=[3*cm, 6*cm, 3.5*cm, 4*cm])
-        table.setStyle(TableStyle([
-            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#34495e')),
-            ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
-            ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
-            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, 0), 10),
-            ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
-            ('BACKGROUND', (0, 1), (-1, -1), colors.beige),
-            ('GRID', (0, 0), (-1, -1), 1, colors.black)
-        ]))
+        table = Table(table_data, colWidths=[3 * cm, 6 * cm, 3.5 * cm, 4 * cm])
+        table.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#34495e")),
+                    ("TEXTCOLOR", (0, 0), (-1, 0), colors.whitesmoke),
+                    ("ALIGN", (0, 0), (-1, -1), "LEFT"),
+                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                    ("FONTSIZE", (0, 0), (-1, 0), 10),
+                    ("BOTTOMPADDING", (0, 0), (-1, 0), 12),
+                    ("BACKGROUND", (0, 1), (-1, -1), colors.beige),
+                    ("GRID", (0, 0), (-1, -1), 1, colors.black),
+                ]
+            )
+        )
         story.append(table)
 
-    story.append(Spacer(1, 0.5*cm))
+    story.append(Spacer(1, 0.5 * cm))
 
     # Total
     story.append(Paragraph("Totalt til utbetaling", heading_style))
-    story.append(Paragraph(f"<b>{total_nok:.2f} NOK</b>", ParagraphStyle('Total', parent=normal_style, fontSize=16, textColor=colors.HexColor('#27ae60'))))
-    story.append(Spacer(1, 1*cm))
+    story.append(
+        Paragraph(
+            f"<b>{total_nok:.2f} NOK</b>",
+            ParagraphStyle(
+                "Total",
+                parent=normal_style,
+                fontSize=16,
+                textColor=colors.HexColor("#27ae60"),
+            ),
+        )
+    )
+    story.append(Spacer(1, 1 * cm))
 
     # Footer
-    story.append(Paragraph("<i>Reiseregningen er utarbeidet i henhold til Statens reiseregulativ og Skatteetatens krav til dokumentasjon.</i>", normal_style))
+    story.append(
+        Paragraph(
+            "<i>Reiseregningen er utarbeidet i henhold til Statens reiseregulativ og Skatteetatens krav til dokumentasjon.</i>",
+            normal_style,
+        )
+    )
 
     # Build PDF
     doc.build(story)
@@ -1007,12 +1253,23 @@ def generate_pdf(report_markdown: str, receipts: list[dict] = None, travel_data:
 
 
 @tool
-def export_json(receipts: list[dict] = None, travel_data: dict = None, metadata: dict = None, output_path: str = "reiseregning.json") -> str:
+def export_json(
+    receipts: list[dict] = None,
+    travel_data: dict = None,
+    metadata: dict = None,
+    output_path: str = "reiseregning.json",
+) -> str:
     """
-    Export expense report data as structured JSON.
+    Export expense report data as structured JSON using strict Pydantic validation.
 
-    Creates a JSON file with all expense data for further processing,
+    Creates a TYPE-SAFE JSON file with all expense data for further processing,
     integration with accounting systems, or data analysis.
+
+    Uses Pydantic models (ExpenseReportExport) to ensure:
+    - Consistent schema across all exports
+    - Type validation and coercion
+    - Required fields enforcement
+    - Default values for optional fields
 
     Args:
         receipts: List of receipt dicts with all parsed data
@@ -1027,7 +1284,6 @@ def export_json(receipts: list[dict] = None, travel_data: dict = None, metadata:
         export_json(receipts, travel_data, metadata)
         → "reiseregning.json"
     """
-    import json
     from datetime import datetime
 
     # Handle None defaults
@@ -1038,46 +1294,105 @@ def export_json(receipts: list[dict] = None, travel_data: dict = None, metadata:
     if metadata is None:
         metadata = {}
 
-    # Build structured export
-    export_data = {
-        "metadata": {
-            "generated_at": datetime.now().isoformat(),
-            "generated_by": "Reiseregning Agent",
-            "version": "1.0",
-            "employee": metadata
-        },
-        "travel": travel_data,
-        "receipts": receipts,
-        "summary": {
-            "total_receipts": len(receipts),
-            "total_amount_nok": sum(
-                r.get('converted_amount', r.get('total', 0))
-                for r in receipts
-            ),
-            "currencies_used": list(set(
-                r.get('currency', 'NOK')
-                for r in receipts
-            ))
-        }
-    }
+    # Convert receipts to strict ReceiptExport models
+    receipt_exports = []
+    for r in receipts:
+        # Ensure required fields exist (with defaults if missing)
+        receipt_exports.append(
+            ReceiptExport(
+                merchant=r.get("merchant", "Unknown"),
+                date=r.get("date", datetime.now().strftime("%Y-%m-%d")),
+                total=r.get("total", 0.0),
+                currency=r.get("currency", "NOK"),
+                converted_amount=r.get("converted_amount"),
+                rate=r.get("rate"),
+                category=r.get("category"),
+                notes=r.get("notes"),
+            )
+        )
 
-    # Write to file
-    with open(output_path, 'w', encoding='utf-8') as f:
-        json.dump(export_data, f, ensure_ascii=False, indent=2)
+    # Create employee metadata with strict schema
+    employee = EmployeeMetadata(
+        navn=metadata.get("navn", "Unknown"),
+        email=metadata.get("email"),
+        department=metadata.get("department"),
+    )
+
+    # Create report metadata
+    report_metadata = ReportMetadata(
+        generated_at=datetime.now().isoformat(),
+        generated_by="Reiseregning Agent",
+        version="1.0",
+        employee=employee,
+    )
+
+    # Create travel export with strict schema
+    # Calculate km allowance if car was driven
+    km_allowance = None
+    km_rate = None
+    if travel_data.get("drove_car") and travel_data.get("km"):
+        km = travel_data.get("km", 0)
+        km_rate = 4.70  # 2025 rate
+        km_allowance = km * km_rate
+
+    travel_export = TravelExport(
+        purpose=travel_data.get("purpose", "Not specified"),
+        destination=travel_data.get("destination", "Not specified"),
+        start_date=travel_data.get("start_date"),
+        end_date=travel_data.get("end_date"),
+        duration_days=travel_data.get("duration_days"),
+        transport_methods=travel_data.get("transport_methods"),
+        drove_car=travel_data.get("drove_car"),
+        km=travel_data.get("km"),
+        km_rate=km_rate,
+        km_allowance=km_allowance,
+        toll_amount=travel_data.get("toll_amount"),
+        start_location=travel_data.get("start_location"),
+        end_location=travel_data.get("end_location"),
+        has_daily_allowance=travel_data.get("has_daily_allowance"),
+        notes=travel_data.get("notes"),
+    )
+
+    # Create summary - include km allowance in total
+    receipts_total = round(
+        sum(r.get("converted_amount", r.get("total", 0)) for r in receipts), 2
+    )
+    total_with_km = receipts_total + (km_allowance if km_allowance else 0.0)
+    total_with_toll = total_with_km + (travel_data.get("toll_amount", 0) or 0.0)
+
+    summary = ReportSummary(
+        total_receipts=len(receipts),
+        total_amount_nok=round(total_with_toll, 2),
+        currencies_used=sorted(list(set(r.get("currency", "NOK") for r in receipts))),
+    )
+
+    # Build complete export using Pydantic model
+    export_data = ExpenseReportExport(
+        metadata=report_metadata,
+        travel=travel_export,
+        receipts=receipt_exports,
+        summary=summary,
+    )
+
+    # Write to file using Pydantic's model_dump_json for guaranteed valid JSON
+    # exclude_none=True removes null fields for cleaner output
+    with open(output_path, "w", encoding="utf-8") as f:
+        f.write(export_data.model_dump_json(indent=2, exclude_none=True))
 
     return output_path
 
 
 @tool
-def finalize_report(receipts: list[dict], travel_data: dict, metadata: dict) -> dict:
+def generate_report_preview(
+    receipts: list[dict], travel_data: dict, metadata: dict
+) -> dict:
     """
-    Generate complete expense report in all formats (markdown, PDF, JSON).
+    Generate markdown preview of expense report for user approval.
 
-    This is the FINAL step after all data is collected and validated.
-    Automatically generates:
-    1. Markdown report
-    2. PDF file (reiseregning.pdf)
-    3. JSON file (reiseregning.json)
+    This generates ONLY the markdown report so user can review before final PDF/JSON generation.
+    The report is automatically reviewed for quality.
+
+    USE THIS BEFORE finalize_pdf_and_json to let user approve the report first!
 
     Args:
         receipts: List of validated receipts with converted amounts
@@ -1086,26 +1401,22 @@ def finalize_report(receipts: list[dict], travel_data: dict, metadata: dict) -> 
 
     Returns:
         Dict with:
+        - status: "ready_for_approval" or "needs_improvement"
         - report_md: Markdown report text
-        - pdf_path: Path to generated PDF
-        - json_path: Path to generated JSON
-        - status: "success" or "error"
+        - feedback: Review feedback (what's good or what needs fixing)
 
     Example:
-        finalize_report(receipts, travel_data, metadata)
+        result = generate_report_preview(receipts, travel_data, metadata)
         → {
-            "report_md": "# Reiseregning...",
-            "pdf_path": "reiseregning.pdf",
-            "json_path": "reiseregning.json",
-            "status": "success"
-        }
+            "status": "ready_for_approval",
+            "report_md": "# Reiseregning\n\n...",
+            "feedback": "Rapporten ser komplett ut"
+          }
     """
     # Step 1: Generate markdown report
-    report_md = generate_report.invoke({
-        "receipts": receipts,
-        "travel_data": travel_data,
-        "metadata": metadata
-    })
+    report_md = generate_report.invoke(
+        {"receipts": receipts, "travel_data": travel_data, "metadata": metadata}
+    )
 
     # Step 2: Review report quality
     review = review_report.invoke({"report_markdown": report_md})
@@ -1115,30 +1426,74 @@ def finalize_report(receipts: list[dict], travel_data: dict, metadata: dict) -> 
             "status": "needs_improvement",
             "report_md": report_md,
             "feedback": review["feedback"],
-            "pdf_path": None,
-            "json_path": None
         }
 
-    # Step 3: Generate PDF
-    pdf_path = generate_pdf.invoke({
-        "report_markdown": report_md,
-        "receipts": receipts,
-        "travel_data": travel_data,
-        "metadata": metadata
-    })
+    return {
+        "status": "ready_for_approval",
+        "report_md": report_md,
+        "feedback": review["feedback"],
+    }
 
-    # Step 4: Generate JSON
-    json_path = export_json.invoke({
-        "receipts": receipts,
-        "travel_data": travel_data,
-        "metadata": metadata
-    })
+
+@tool
+def finalize_pdf_and_json(
+    receipts: list[dict], travel_data: dict, metadata: dict
+) -> dict:
+    """
+    Generate final PDF and JSON files from approved expense report data.
+
+    ONLY call this AFTER user has approved the markdown preview from generate_report_preview!
+
+    Generates:
+    - PDF file (reiseregning.pdf)
+    - JSON file (reiseregning.json)
+
+    Args:
+        receipts: List of validated receipts with converted amounts
+        travel_data: Complete travel information (purpose, destination, transport, etc.)
+        metadata: User metadata (navn)
+
+    Returns:
+        Dict with:
+        - status: "success"
+        - pdf_path: Path to generated PDF
+        - json_path: Path to generated JSON
+        - report_md: The markdown report (for reference)
+
+    Example:
+        finalize_pdf_and_json(receipts, travel_data, metadata)
+        → {
+            "status": "success",
+            "pdf_path": "reiseregning.pdf",
+            "json_path": "reiseregning.json",
+            "report_md": "# Reiseregning..."
+          }
+    """
+    # Generate markdown (same as preview, but this is the final version)
+    report_md = generate_report.invoke(
+        {"receipts": receipts, "travel_data": travel_data, "metadata": metadata}
+    )
+
+    # Generate PDF
+    pdf_path = generate_pdf.invoke(
+        {
+            "report_markdown": report_md,
+            "receipts": receipts,
+            "travel_data": travel_data,
+            "metadata": metadata,
+        }
+    )
+
+    # Generate JSON
+    json_path = export_json.invoke(
+        {"receipts": receipts, "travel_data": travel_data, "metadata": metadata}
+    )
 
     return {
         "status": "success",
         "report_md": report_md,
         "pdf_path": pdf_path,
-        "json_path": json_path
+        "json_path": json_path,
     }
 
 
@@ -1171,10 +1526,19 @@ def review_report(report_markdown: str) -> dict:
 
     class ReportReview(BaseModel):
         """Review result for expense report"""
-        status: str = Field(..., description="'approved' if report is good, 'needs_improvement' if issues found")
-        feedback: str = Field(..., description="Detailed feedback. If approved: brief confirmation. If needs_improvement: specific issues to fix")
 
-    llm = ChatOpenAI(model="gpt-4o", temperature=0.3)  # Low temp for consistent validation
+        status: str = Field(
+            ...,
+            description="'approved' if report is good, 'needs_improvement' if issues found",
+        )
+        feedback: str = Field(
+            ...,
+            description="Detailed feedback. If approved: brief confirmation. If needs_improvement: specific issues to fix",
+        )
+
+    llm = ChatOpenAI(
+        model="gpt-4o", temperature=0.3
+    )  # Low temp for consistent validation
     structured_llm = llm.with_structured_output(ReportReview)
 
     prompt = f"""Du er en kritisk revisor for norske reiseregninger (expense reports).
@@ -1218,7 +1582,4 @@ Vurder: Er denne klar til å sendes til bruker?
 
     result = structured_llm.invoke(prompt)
 
-    return {
-        "status": result.status,
-        "feedback": result.feedback
-    }
+    return {"status": result.status, "feedback": result.feedback}
