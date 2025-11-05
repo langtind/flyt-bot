@@ -22,7 +22,10 @@
       "Bash(/Users/arild/Developer/Private/flyt-playground/reiseregning/.env)",
       "Bash(uv pip uninstall:*)",
       "Bash(uv pip install:*)",
-      "WebFetch(domain:github.com)"
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:smith.langchain.com)",
+      "Bash(timeout 120 uv run python:*)",
+      "Bash(curl:*)"
     ],
     "deny": [],
     "ask": []

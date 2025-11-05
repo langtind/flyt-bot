@@ -1,0 +1,74 @@
+{
+  "metadata": {
+    "generated_at": "2025-11-04T10:57:49.931884",
+    "generated_by": "Reiseregning Agent",
+    "version": "1.0",
+    "employee": {
+      "navn": "Arild"
+    }
+  },
+  "travel": {
+    "purpose": "Snega AI Conference",
+    "destination": "San Francisco",
+    "transport": "fly, taxi",
+    "drove_car": false,
+    "days": 14
+  },
+  "receipts": [
+    {
+      "merchant": "Blue Bottle Coffee",
+      "date": "2025-10-28",
+      "total": 11.14,
+      "currency": "USD",
+      "converted_amount": 111.43,
+      "rate": 10.003
+    },
+    {
+      "merchant": "Hotel Zephyr",
+      "date": "2025-10-29",
+      "total": 455.92,
+      "currency": "USD",
+      "converted_amount": 4560.16,
+      "rate": 10.0021
+    },
+    {
+      "merchant": "SAS - Scandinavian Airlines",
+      "date": "2025-10-15",
+      "total": 1027.5,
+      "currency": "USD",
+      "converted_amount": 10363.88,
+      "rate": 10.0865
+    },
+    {
+      "merchant": "Snega AI Conference",
+      "date": "2025-09-12",
+      "total": 1099.0,
+      "currency": "USD",
+      "converted_amount": 10864.82,
+      "rate": 9.8861
+    },
+    {
+      "merchant": "Tony's Pizza Napoletana",
+      "date": "2025-10-29",
+      "total": 51.6,
+      "currency": "USD",
+      "converted_amount": 516.11,
+      "rate": 10.0021
+    },
+    {
+      "merchant": "Uber",
+      "date": "2025-10-27",
+      "total": 55.0,
+      "currency": "USD",
+      "converted_amount": 549.62,
+      "rate": 9.9931
+    }
+  ],
+  "summary": {
+    "total_receipts": 6,
+    "total_amount_nok": 26966.02,
+    "currencies_used": [
+      "USD"
+    ]
+  }
+}

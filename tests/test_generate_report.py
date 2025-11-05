@@ -11,8 +11,8 @@ def test_generate_report_basic():
         "currency": "NOK"
     }]
 
-    travel_data = {}
-    metadata = {"navn": "Test User", "sted": "Oslo"}
+    travel_data = {"destination": "Oslo", "purpose": "Kundemøte"}
+    metadata = {"navn": "Test User"}
 
     result = generate_report.invoke({
         "receipts": receipts,

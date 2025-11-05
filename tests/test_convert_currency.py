@@ -3,15 +3,17 @@ from unittest.mock import Mock, patch
 from agent.tools import convert_currency
 
 
-@patch('agent.tools.get_exchange_client')
-def test_convert_currency_eur_to_nok(mock_get_client):
+@patch('agent.tools.requests.get')
+def test_convert_currency_eur_to_nok(mock_get):
     """Test converting EUR to NOK with historical rate"""
-    # Mock the ExchangeRateApiClient
-    mock_client = Mock()
-    mock_client.historical.return_value = {
+    # Mock the Frankfurter API response
+    mock_response = Mock()
+    mock_response.json.return_value = {
+        "date": "2025-01-04",
         "rates": {"NOK": 11.5}
     }
-    mock_get_client.return_value = mock_client
+    mock_response.raise_for_status = Mock()
+    mock_get.return_value = mock_response
 
     # Convert 23.5 EUR to NOK
     result = convert_currency.invoke({
@@ -30,20 +32,23 @@ def test_convert_currency_eur_to_nok(mock_get_client):
     assert result["rate_date"] == "2025-01-04"
 
     # Verify API was called correctly
-    mock_client.historical.assert_called_once_with(
-        date="2025-01-04",
-        base="EUR"
+    mock_get.assert_called_once_with(
+        "https://api.frankfurter.app/2025-01-04",
+        params={"from": "EUR", "to": "NOK"},
+        timeout=30
     )
 
 
-@patch('agent.tools.get_exchange_client')
-def test_convert_currency_usd_to_nok(mock_get_client):
+@patch('agent.tools.requests.get')
+def test_convert_currency_usd_to_nok(mock_get):
     """Test converting USD to NOK with historical rate"""
-    mock_client = Mock()
-    mock_client.historical.return_value = {
+    mock_response = Mock()
+    mock_response.json.return_value = {
+        "date": "2024-12-01",
         "rates": {"NOK": 10.5}
     }
-    mock_get_client.return_value = mock_client
+    mock_response.raise_for_status = Mock()
+    mock_get.return_value = mock_response
 
     result = convert_currency.invoke({
         "amount": 100.0,
@@ -57,14 +62,16 @@ def test_convert_currency_usd_to_nok(mock_get_client):
     assert result["rate"] == 10.5
 
 
-@patch('agent.tools.get_exchange_client')
-def test_convert_currency_missing_rate(mock_get_client):
+@patch('agent.tools.requests.get')
+def test_convert_currency_missing_rate(mock_get):
     """Test error handling when exchange rate is not available"""
-    mock_client = Mock()
-    mock_client.historical.return_value = {
+    mock_response = Mock()
+    mock_response.json.return_value = {
+        "date": "2025-01-04",
         "rates": {}  # No NOK rate
     }
-    mock_get_client.return_value = mock_client
+    mock_response.raise_for_status = Mock()
+    mock_get.return_value = mock_response
 
     with pytest.raises(ValueError, match="Exchange rate not available"):
         convert_currency.invoke({
