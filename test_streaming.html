@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Reiseregning Chat</title>
+    <title>rAIseregning</title>
     <!-- Markdown renderer -->
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <style>
@@ -16,7 +16,7 @@
       body {
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
           Oxygen, Ubuntu, Cantarell, sans-serif;
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        background: #f5f5f5;
         min-height: 100vh;
         display: flex;
         justify-content: center;
@@ -26,33 +26,67 @@
 
       .chat-container {
         background: white;
-        border-radius: 20px;
-        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        border-radius: 8px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
         max-width: 900px;
         width: 100%;
         height: 85vh;
         display: flex;
         flex-direction: column;
         overflow: hidden;
+        border: 1px solid #e0e0e0;
       }
 
       .chat-header {
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        color: white;
-        padding: 20px 30px;
+        background: white;
+        color: #333;
+        padding: 20px 24px;
         display: flex;
         justify-content: space-between;
         align-items: center;
+        border-bottom: 1px solid #e0e0e0;
       }
 
       .chat-header h1 {
         font-size: 24px;
+        font-weight: 600;
+      }
+
+      .chat-header h1 .ai {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+        font-weight: 700;
+      }
+
+      .new-conversation-btn {
+        margin-left: 12px;
+        padding: 6px 12px;
+        background: #f5f5f7;
+        border: 1px solid #e0e0e0;
+        border-radius: 12px;
+        cursor: pointer;
+        font-size: 13px;
+        font-weight: 500;
+        color: #333;
+        transition: all 0.2s;
+      }
+
+      .new-conversation-btn:hover {
+        background: #e8e8ea;
+        border-color: #d0d0d0;
+      }
+
+      .new-conversation-btn:active {
+        transform: scale(0.95);
       }
 
       .stats {
         display: flex;
         gap: 20px;
-        font-size: 14px;
+        font-size: 13px;
+        color: #666;
       }
 
       .stat {
@@ -60,7 +94,8 @@
       }
 
       .stat strong {
-        font-weight: 600;
+        font-weight: 500;
+        color: #333;
       }
 
       .chat-messages {
@@ -202,16 +237,15 @@
       }
 
       .message.user .message-content {
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        background: #007aff;
         color: white;
-        border-bottom-right-radius: 4px;
+        border-radius: 18px;
       }
 
       .message.assistant .message-content {
-        background: white;
+        background: #f0f0f0;
         color: #333;
-        border-bottom-left-radius: 4px;
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        border-radius: 18px;
       }
 
       .message-content.streaming::after {
@@ -237,11 +271,12 @@
       }
 
       .message.system .message-content {
-        background: #fff3cd;
-        color: #856404;
-        border: 1px solid #ffeaa7;
-        font-size: 14px;
-        padding: 10px 16px;
+        background: #f9f9f9;
+        color: #666;
+        border: 1px solid #e0e0e0;
+        font-size: 13px;
+        padding: 8px 14px;
+        border-radius: 12px;
       }
 
       .message.interrupt .message-content {
@@ -339,58 +374,58 @@
         font-size: 14px;
         font-family: inherit;
         resize: none;
+        min-height: 48px;
         max-height: 120px;
         transition: border-color 0.3s;
       }
 
       .chat-input:focus {
         outline: none;
-        border-color: #667eea;
+        border-color: #007aff;
       }
 
       .send-btn {
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        background: #007aff;
         color: white;
         border: none;
         padding: 12px 24px;
-        border-radius: 24px;
+        border-radius: 20px;
         font-size: 14px;
-        font-weight: 600;
+        font-weight: 500;
         cursor: pointer;
-        transition: transform 0.2s, box-shadow 0.2s;
+        transition: opacity 0.2s;
         white-space: nowrap;
       }
 
       .send-btn:hover:not(:disabled) {
-        transform: translateY(-2px);
-        box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        opacity: 0.8;
       }
 
       .send-btn:disabled {
-        opacity: 0.5;
+        opacity: 0.4;
         cursor: not-allowed;
       }
 
       .status-badge {
-        padding: 4px 12px;
-        border-radius: 12px;
+        padding: 4px 10px;
+        border-radius: 10px;
         font-size: 12px;
-        font-weight: 600;
+        font-weight: 500;
       }
 
       .status-badge.streaming {
-        background: #e3f2fd;
-        color: #1976d2;
+        background: #e8f4fd;
+        color: #007aff;
       }
 
       .status-badge.waiting {
-        background: #fff3cd;
-        color: #856404;
+        background: #fff4e6;
+        color: #ff9500;
       }
 
       .status-badge.idle {
         background: #e8f5e9;
-        color: #2e7d32;
+        color: #34c759;
       }
 
       .report-preview {
@@ -474,17 +509,40 @@
       .file-preview-container {
         display: flex;
         flex-wrap: wrap;
-        gap: 8px;
+        gap: 12px;
         margin-bottom: 12px;
+        padding: 12px;
+        background: #f8f9fa;
+        border-radius: 8px;
+        border: 2px dashed #667eea;
+        animation: fadeIn 0.3s ease-out;
+      }
+
+      @keyframes fadeIn {
+        from {
+          opacity: 0;
+          transform: translateY(-10px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
       }
 
       .file-preview {
         position: relative;
         display: inline-block;
-        border: 2px solid #e0e0e0;
+        border: 2px solid #667eea;
         border-radius: 8px;
         overflow: hidden;
-        background: #f8f9fa;
+        background: white;
+        box-shadow: 0 2px 8px rgba(102, 126, 234, 0.1);
+        transition: all 0.2s;
+      }
+
+      .file-preview:hover {
+        box-shadow: 0 4px 12px rgba(102, 126, 234, 0.2);
+        transform: translateY(-2px);
       }
 
       .file-preview img {
@@ -495,10 +553,12 @@
       }
 
       .file-preview-name {
-        padding: 4px 8px;
-        font-size: 11px;
-        background: rgba(0, 0, 0, 0.05);
-        max-width: 80px;
+        padding: 6px 10px;
+        font-size: 12px;
+        font-weight: 500;
+        background: #667eea;
+        color: white;
+        max-width: 100px;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -582,39 +642,25 @@
   <body>
     <div class="chat-container">
       <div class="chat-header">
-        <h1>🌊 Reiseregning Chat</h1>
+        <h1>r<span class="ai">AI</span>seregning</h1>
         <div class="stats">
           <div class="stat"><strong id="tokenCount">0</strong> tokens</div>
           <div class="stat"><strong id="eventCount">0</strong> events</div>
           <div class="stat">
             <span class="status-badge idle" id="statusBadge">Klar</span>
           </div>
+          <button
+            onclick="startNewConversation()"
+            class="new-conversation-btn"
+            title="Start ny samtale"
+          >
+            🔄 Ny samtale
+          </button>
         </div>
       </div>
 
       <div class="chat-messages" id="chatMessages">
-        <div class="welcome-screen">
-          <h2>Velkommen! 👋</h2>
-          <p style="color: #666; margin-bottom: 16px">
-            Jeg hjelper deg med å lage reiseregning. Fortell meg om reisen din,
-            og jeg vil stille noen spørsmål underveis.
-          </p>
-
-          <div class="name-input-group">
-            <input
-              type="text"
-              id="navnInput"
-              placeholder="Ditt navn"
-              value="Ola Nordmann"
-            />
-          </div>
-
-          <p style="color: #999; font-size: 13px; margin-top: 8px">
-            💡 Eksempel: "Jeg var i Bergen 15-17 januar. Har kvitteringer for
-            fly (2500 NOK), hotell (1200 NOK), og middag (450 NOK). Formålet var
-            kundemøte."
-          </p>
-        </div>
+        <!-- AI welcome message will be added by JavaScript on load -->
       </div>
 
       <div class="chat-input-area">
@@ -652,6 +698,30 @@
             Send
           </button>
         </div>
+
+        <!-- Debug toggle -->
+        <div
+          style="
+            padding: 8px 0;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+            color: #666;
+          "
+        >
+          <label
+            style="
+              display: flex;
+              align-items: center;
+              gap: 4px;
+              cursor: pointer;
+            "
+          >
+            <input type="checkbox" id="debugMode" style="cursor: pointer" />
+            <span>Debug mode (vis tool outputs)</span>
+          </label>
+        </div>
       </div>
     </div>
 
@@ -665,10 +735,38 @@
     </button>
 
     <script>
-      // API Configuration
-      const API_BASE_URL = "http://localhost:8000";
+      // API Configuration - dynamically detect based on environment
+      const API_BASE_URL = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+        ? 'http://localhost:8000'  // Local development
+        : window.location.origin;   // Production/tunnel (uses same origin)
 
-      let threadId = null;
+      console.log('🌐 API Base URL:', API_BASE_URL);
+
+      // Configure marked.js to convert relative file URLs to full API URLs
+      const renderer = new marked.Renderer();
+      const originalLink = renderer.link.bind(renderer);
+      renderer.link = function(href, title, text) {
+        // Ensure href is a string (marked.js sometimes passes objects or null)
+        if (!href || typeof href !== 'string') {
+          return originalLink(href, title, text);
+        }
+
+        // Remove sandbox: prefix if present (from LLM sandbox mode)
+        if (href.startsWith('sandbox:')) {
+          href = href.substring(8); // Remove "sandbox:" prefix
+        }
+
+        // If href starts with /files/, prepend API_BASE_URL
+        if (href.startsWith('/files/')) {
+          href = API_BASE_URL + href;
+        }
+
+        return originalLink(href, title, text);
+      };
+      marked.setOptions({ renderer: renderer });
+
+      // Load threadId from localStorage if exists (survives page refresh)
+      let threadId = localStorage.getItem("reiseregning_thread_id") || null;
       let tokenCount = 0;
       let eventCount = 0;
       let isStreaming = false;
@@ -677,32 +775,230 @@
       let hasActiveInterrupt = false; // Track if we're in an interrupt state
       let attachedFiles = []; // Store attached files
 
+      // Show notification if we're resuming an existing conversation
+      if (threadId) {
+        console.log("🔄 Resuming conversation with thread:", threadId);
+        // Load conversation history
+        loadConversationHistory(threadId);
+      } else {
+        // Show initial AI welcome message for new conversations
+        addMessage("assistant", "Hei! 👋 Velkommen til r**AI**seregning.\n\nLast opp dine kvitteringer og fortell meg litt om reisen, så hjelper jeg deg å lage en profesjonell reiseregning!");
+      }
+
+      // Helper function to filter JSON tool outputs
+      function shouldFilterJSON(content) {
+        const debugMode = document.getElementById("debugMode")?.checked || false;
+        if (debugMode) return false; // Don't filter in debug mode
+
+        const trimmedContent = content.trim();
+        if (trimmedContent.startsWith("{") && trimmedContent.length > 50) {
+          try {
+            const parsed = JSON.parse(trimmedContent);
+            // If it has tool-like keys, filter it out
+            // Report generation tools:
+            if (parsed.status || parsed.report_md || parsed.feedback || parsed.pdf_path || parsed.json_path) {
+              return true;
+            }
+            // Travel extraction tool:
+            if (parsed.destination && parsed.confidence && parsed.missing_info) {
+              return true;
+            }
+            // Receipt parsing tool:
+            if (parsed.merchant !== undefined && parsed.total !== undefined && parsed.currency !== undefined) {
+              return true;
+            }
+            // Currency conversion tool:
+            if (parsed.original_amount && parsed.converted_amount && parsed.rate) {
+              return true;
+            }
+            // Validation tool:
+            if (parsed.issues !== undefined && parsed.warnings !== undefined) {
+              return true;
+            }
+            // User answers echo (navn, payment_method, diett, etc):
+            if (parsed.navn || parsed.payment_method || parsed.diett || parsed.has_toll) {
+              return true;
+            }
+          } catch (e) {
+            // Not valid JSON, don't filter
+          }
+        }
+        return false;
+      }
+
+      // Load conversation history from backend
+      async function loadConversationHistory(thread_id) {
+        try {
+          console.log("📚 Loading conversation history for thread:", thread_id);
+          const response = await fetch(
+            `${API_BASE_URL}/runs/${thread_id}/status`
+          );
+
+          if (!response.ok) {
+            console.warn("⚠️ Could not load conversation history");
+            return;
+          }
+
+          const data = await response.json();
+          console.log("📚 Loaded conversation data:", data);
+
+          // Clear welcome screen
+          const messagesDiv = document.getElementById("chatMessages");
+          messagesDiv.innerHTML = "";
+
+          // Show notification
+          const notification = document.createElement("div");
+          notification.className = "message system";
+          notification.innerHTML = `
+            <div class="message-content">
+              🔄 Lastet ${
+                data.messages?.length || 0
+              } tidligere meldinger (ID: ${thread_id.substring(0, 8)}...)
+              <br><small style="color: #999;">Trykk "Ny samtale" for å starte på nytt</small>
+            </div>
+          `;
+          messagesDiv.appendChild(notification);
+
+          // Render all messages from history
+          if (data.messages && data.messages.length > 0) {
+            console.log("📚 Rendering messages:", data.messages);
+            data.messages.forEach((msg, index) => {
+              console.log(
+                `  Message ${index}:`,
+                msg.role,
+                msg.content?.substring(0, 50)
+              );
+
+              if (msg.role === "human") {
+                let content = msg.content || "[Ingen innhold]";
+
+                // Extract and parse file metadata from user messages
+                const fileMatch = content.match(
+                  /\[Opplastede kvitteringer:([\s\S]*?)\]/
+                );
+                let historicalFiles = null;
+
+                if (fileMatch) {
+                  // Parse file list from the metadata
+                  const fileText = fileMatch[1];
+                  const fileLines = fileText
+                    .split("•")
+                    .filter((line) => line.trim());
+
+                  historicalFiles = fileLines
+                    .map((line) => {
+                      // Parse "filename: amount currency (date)"
+                      const match = line
+                        .trim()
+                        .match(/^(.+?):\s+([\d.]+)\s+(\w+)\s+\((.+?)\)/);
+                      if (match) {
+                        return {
+                          name: match[1].trim(),
+                          amount: match[2],
+                          currency: match[3],
+                          date: match[4],
+                          historical: true,
+                        };
+                      }
+                      return null;
+                    })
+                    .filter((f) => f !== null);
+
+                  // Remove file metadata from content
+                  content = content
+                    .replace(/\[Opplastede kvitteringer:[\s\S]*?\]/g, "")
+                    .trim();
+                }
+
+                // Filter out JSON from structured answers in user messages
+                if (shouldFilterJSON(content)) {
+                  console.log(`  User message contains JSON answer, showing friendly text instead`);
+                  content = "✓ Svar sendt";
+                }
+
+                addMessage("user", content, false, historicalFiles);
+              } else if (msg.role === "ai") {
+                // Show placeholder for empty AI messages (tool execution)
+                let content = msg.content?.trim() ? msg.content : "⚙️";
+
+                // Filter out JSON tool outputs in normal mode
+                if (!shouldFilterJSON(content)) {
+                  // Only add message if it's not filtered JSON
+                  addMessage("assistant", content);
+                } else {
+                  console.log(`  Skipping JSON tool output in AI message ${index}`);
+                }
+              } else if (msg.role === "tool") {
+                // Skip tool messages in normal mode
+                console.log(`  Skipping tool message ${index}`);
+              } else {
+                console.warn(`  Unknown message role: ${msg.role}`);
+              }
+            });
+          }
+
+          // If there's an active interrupt, show it and hide chat input
+          if (data.status === "waiting_user" && data.interrupt) {
+            hasActiveInterrupt = true;
+            waitingForAnswer = true;
+            addInterruptMessage(
+              data.interrupt.question,
+              data.interrupt.options,
+              data.interrupt.context,
+              data.interrupt.clarifications
+            );
+
+            // Hide chat input when showing interrupt
+            const chatInputArea = document.querySelector(".chat-input-area");
+            if (chatInputArea) {
+              chatInputArea.style.display = "none";
+            }
+          }
+
+          // Scroll to bottom
+          messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        } catch (error) {
+          console.error("❌ Error loading conversation history:", error);
+        }
+      }
+
       // File handling functions
       function handleFileSelect(event) {
+        console.log("📎 File select event triggered", event);
         const files = Array.from(event.target.files);
+        console.log("📎 Files selected:", files.length, files);
         files.forEach((file) => {
+          console.log("📎 Processing file:", file.name, file.type, file.size);
           if (
             !attachedFiles.find(
               (f) => f.name === file.name && f.size === file.size
             )
           ) {
             attachedFiles.push(file);
+            console.log("📎 Added file to attachedFiles array");
             addFilePreview(file);
+          } else {
+            console.log("📎 File already attached, skipping");
           }
         });
         // Clear input so same file can be selected again
         event.target.value = "";
         updateFilePreviewVisibility();
+        updateSendButtonState();
+        console.log("📎 Total attached files:", attachedFiles.length);
       }
 
       function addFilePreview(file) {
+        console.log("📎 Adding file preview for:", file.name);
         const container = document.getElementById("filePreviewContainer");
+        console.log("📎 Container element:", container);
         const preview = document.createElement("div");
         preview.className = "file-preview";
         preview.dataset.fileName = file.name;
 
         // Create image preview if it's an image
         if (file.type.startsWith("image/")) {
+          console.log("📎 Creating image preview");
           const reader = new FileReader();
           reader.onload = (e) => {
             preview.innerHTML = `
@@ -710,10 +1006,12 @@
                         <div class="file-preview-name">${file.name}</div>
                         <button class="file-remove" onclick="removeFile('${file.name}')">×</button>
                     `;
+            console.log("📎 Image preview loaded");
           };
           reader.readAsDataURL(file);
         } else {
           // For PDFs or other files
+          console.log("📎 Creating non-image preview");
           preview.innerHTML = `
                     <div style="width: 80px; height: 80px; display: flex; align-items: center; justify-content: center; font-size: 32px;">
                         📄
@@ -724,6 +1022,7 @@
         }
 
         container.appendChild(preview);
+        console.log("📎 Preview added to container");
       }
 
       function removeFile(fileName) {
@@ -734,6 +1033,7 @@
         );
         if (preview) preview.remove();
         updateFilePreviewVisibility();
+        updateSendButtonState();
       }
 
       function updateFilePreviewVisibility() {
@@ -741,11 +1041,22 @@
         container.style.display = attachedFiles.length > 0 ? "flex" : "none";
       }
 
+      function updateSendButtonState() {
+        const sendBtn = document.getElementById("sendBtn");
+        const chatInput = document.getElementById("chatInput");
+        const hasText = chatInput && chatInput.value.trim().length > 0;
+        const hasFiles = attachedFiles.length > 0;
+
+        // Enable send button if we have text OR files (and not currently streaming)
+        sendBtn.disabled = isStreaming || (!hasText && !hasFiles);
+      }
+
       // Auto-resize textarea
       const chatInput = document.getElementById("chatInput");
       chatInput.addEventListener("input", function () {
         this.style.height = "auto";
         this.style.height = Math.min(this.scrollHeight, 120) + "px";
+        updateSendButtonState();
       });
 
       // Send on Enter (Shift+Enter for new line)
@@ -789,9 +1100,20 @@
             filePreview.style.display = "inline-block";
             filePreview.style.fontSize = "11px";
             filePreview.style.padding = "4px 8px";
-            filePreview.style.background = "rgba(255,255,255,0.2)";
             filePreview.style.borderRadius = "4px";
-            filePreview.textContent = `📎 ${file.name}`;
+
+            // Check if this is a historical file (from loaded conversation)
+            if (file.historical) {
+              filePreview.style.background = "rgba(0,0,0,0.05)";
+              filePreview.style.color = "#999";
+              filePreview.style.fontStyle = "italic";
+              filePreview.textContent = `📎 ${file.name} (${file.amount} ${file.currency})`;
+            } else {
+              // Current session file
+              filePreview.style.background = "rgba(255,255,255,0.2)";
+              filePreview.textContent = `📎 ${file.name}`;
+            }
+
             fileContainer.appendChild(filePreview);
           });
 
@@ -839,6 +1161,12 @@
         // Handle simple options (legacy)
         else if (options && Array.isArray(options)) {
           html += `<div class="interrupt-options" id="interruptOptions-${Date.now()}"></div>`;
+        }
+        // No structured options - add hint for freeform answer
+        else {
+          html += `<div style="margin-top: 12px; padding: 8px; background: #f0f7ff; border-left: 3px solid #2196f3; border-radius: 4px; font-size: 14px; color: #666;">
+            💬 Skriv svaret ditt i meldingsfeltet nedenfor
+          </div>`;
         }
 
         contentDiv.innerHTML = html;
@@ -930,6 +1258,23 @@
               });
 
               clarSection.appendChild(checkboxDiv);
+            } else if (clar.kind === "freetext") {
+              // Text input field
+              const inputDiv = document.createElement("div");
+              inputDiv.style.marginTop = "8px";
+
+              const textInput = document.createElement("input");
+              textInput.type = "text";
+              textInput.className = "chat-input";
+              textInput.placeholder = clar.help_text || "Skriv her...";
+              textInput.dataset.clarId = clar.id;
+              textInput.required = clar.required || false;
+              textInput.style.width = "100%";
+              textInput.style.padding = "10px";
+              textInput.style.fontSize = "14px";
+
+              inputDiv.appendChild(textInput);
+              clarSection.appendChild(inputDiv);
             }
 
             clarifsContainer.appendChild(clarSection);
@@ -960,6 +1305,17 @@
                   `input[data-clar-id="${clar.id}"]:checked`
                 );
                 answers[clar.id] = Array.from(checkboxes).map((cb) => cb.value);
+              } else if (clar.kind === "freetext") {
+                // Get text input value
+                const input = contentDiv.querySelector(
+                  `input[data-clar-id="${clar.id}"]`
+                );
+                if (input && input.value.trim()) {
+                  answers[clar.id] = input.value.trim();
+                } else if (clar.required) {
+                  alert(`Vennligst fyll ut: ${clar.prompt}`);
+                  return; // Don't submit if required field is empty
+                }
               }
             });
             answerInterrupt(JSON.stringify(answers));
@@ -1063,40 +1419,35 @@
       }
 
       function updateMessageContent(contentDiv, text) {
-        // Clean up multiple JSON objects appearing together
-        text = text.replace(/\}\{/g, "}\n{");
-
-        // Detect and format JSON
-        const formatted = detectAndFormatJSON(text);
-
-        if (formatted !== text) {
-          // Contains JSON, use innerHTML
-          contentDiv.innerHTML = formatted;
-        } else {
-          // Parse markdown for assistant messages
-          contentDiv.innerHTML = marked.parse(text);
-        }
+        // Simply parse markdown - skip JSON detection for now
+        contentDiv.innerHTML = marked.parse(text);
       }
 
       async function sendMessage() {
         const input = document.getElementById("chatInput");
         const sendBtn = document.getElementById("sendBtn");
-        const navn = document.getElementById("navnInput").value.trim();
+        // Use a default name - agent will ask for it in conversation if needed
+        const navn = "Bruker";
         const message = input.value.trim();
 
-        if (!message || isStreaming) return;
-        if (!navn) {
-          alert("Vennligst fyll inn navn først");
-          return;
+        // Allow sending if we have either message text OR file attachments
+        if ((!message && attachedFiles.length === 0) || isStreaming) return;
+
+        // Ensure chat input area is visible (in case it was hidden by previous interrupt)
+        const chatInputArea = document.querySelector(".chat-input-area");
+        if (chatInputArea) {
+          chatInputArea.style.display = "block";
         }
 
         // Copy attached files for this message
         const messageFiles = [...attachedFiles];
 
-        // Add user message with file attachments shown
-        addMessage("user", message, false, messageFiles);
+        // Add user message with file attachments shown (message is optional if files exist)
+        if (message || messageFiles.length > 0) {
+          addMessage("user", message, false, messageFiles);
+        }
         input.value = "";
-        input.style.height = "auto";
+        input.style.height = ""; // Reset height to use CSS default
 
         // Clear file attachments after sending
         attachedFiles = [];
@@ -1121,40 +1472,71 @@
             body,
             headers = {};
 
-          console.log("🔍 Debug:", {
+          // Determine which endpoint we'll use
+          let willUseEndpoint = "UNKNOWN";
+          if (messageFiles.length > 0) {
+            willUseEndpoint = "STREAM (with files)";
+          } else if (hasActiveInterrupt && threadId) {
+            willUseEndpoint = "RESUME (interrupt answer)";
+          } else {
+            willUseEndpoint = "STREAM (regular message)";
+          }
+
+          console.log("🔍 Endpoint selection:", {
             hasActiveInterrupt,
             threadId,
             waitingForAnswer,
             hasFiles: messageFiles.length > 0,
+            willUseEndpoint,
           });
 
-          if (hasActiveInterrupt && threadId) {
-            // Answering an interrupt - use resume endpoint (no files)
-            url = `${API_BASE_URL}/runs/${threadId}/stream`;
-            body = JSON.stringify({ answer: message });
-            headers["Content-Type"] = "application/json";
-            console.log("📌 Using RESUME endpoint:", url);
-          } else if (messageFiles.length > 0) {
+          // Check if debug mode is enabled
+          const debugMode =
+            document.getElementById("debugMode")?.checked || false;
+          const debugParam = debugMode ? "?debug=true" : "";
+
+          // Priority 1: If we have files, always use FormData endpoint
+          if (messageFiles.length > 0) {
             // Has file attachments - use FormData
-            url = `${API_BASE_URL}/runs/stream`;
+            url = `${API_BASE_URL}/runs/stream${debugParam}`;
             const formData = new FormData();
             formData.append("message", message);
             formData.append("navn", navn);
             if (threadId) {
               formData.append("thread_id", threadId);
             }
+            console.log("📤 Appending files to FormData:", messageFiles.length);
             messageFiles.forEach((file, index) => {
+              console.log(
+                `📤 Appending file ${index}:`,
+                file.name,
+                file.type,
+                file.size
+              );
               formData.append("files", file);
             });
             body = formData;
             // Don't set Content-Type - browser will set it with boundary
             console.log("📌 Using STREAM endpoint with files:", url);
+            console.log(
+              "📤 FormData contents:",
+              Array.from(formData.entries()).map(([k, v]) => [
+                k,
+                v instanceof File ? `File: ${v.name}` : v,
+              ])
+            );
+          } else if (hasActiveInterrupt && threadId) {
+            // Priority 2: Answering an interrupt - use resume endpoint (no files)
+            url = `${API_BASE_URL}/runs/${threadId}/stream${debugParam}`;
+            body = JSON.stringify({ answer: message });
+            headers["Content-Type"] = "application/json";
+            console.log("📌 Using RESUME endpoint:", url);
           } else {
             // Regular text message - use JSON
             body = threadId
               ? JSON.stringify({ message, navn, thread_id: threadId })
               : JSON.stringify({ message, navn });
-            url = `${API_BASE_URL}/runs/stream`;
+            url = `${API_BASE_URL}/runs/stream${debugParam}`;
             headers["Content-Type"] = "application/json";
             console.log("📌 Using STREAM endpoint:", url);
           }
@@ -1168,38 +1550,86 @@
           const reader = response.body.getReader();
           const decoder = new TextDecoder();
 
+          let currentEventType = null;
+
           while (true) {
             const { done, value } = await reader.read();
-            if (done) break;
+            if (done) {
+              console.log("🔚 Stream closed by server (done=true)");
+              // If stream closes without receiving done event, handle cleanup
+              if (isStreaming) {
+                console.log("⚠️ Stream closed without done event - cleaning up");
+                if (currentStreamingMessage) {
+                  currentStreamingMessage.classList.remove("streaming");
+                }
+                isStreaming = false;
+                setStatus("idle", "Klar");
+              }
+              break;
+            }
 
             const chunk = decoder.decode(value);
             const lines = chunk.split("\n");
 
             for (const line of lines) {
-              if (line.startsWith("event:")) continue;
+              if (line.startsWith("event:")) {
+                // Capture the event type
+                currentEventType = line.substring(6).trim();
+                console.log("📡 Event type:", currentEventType);
+                continue;
+              }
 
               if (line.startsWith("data:")) {
                 const data = JSON.parse(line.substring(5).trim());
+                console.log(
+                  "📦 Data received:",
+                  data,
+                  "Event type:",
+                  currentEventType
+                );
                 eventCount++;
                 updateStats();
 
-                if (data.type === "token") {
-                  accumulatedText += data.content;
-                  updateMessageContent(
-                    currentStreamingMessage,
-                    accumulatedText
-                  );
-                  tokenCount++;
-                  updateStats();
-                } else if (data.thread_id && !threadId) {
-                  threadId = data.thread_id;
-                  addSystemMessage(
-                    `💬 Samtale startet (ID: ${threadId.substring(0, 8)}...)`
-                  );
-                } else if (data.question) {
+                // Handle different event types
+                if (currentEventType === "error") {
+                  console.error("❌ Server error:", data);
+                  currentEventType = null;
+
                   // Remove streaming indicator
-                  currentStreamingMessage.classList.remove("streaming");
-                  currentStreamingMessage = null;
+                  if (currentStreamingMessage) {
+                    currentStreamingMessage.classList.remove("streaming");
+                    currentStreamingMessage = null;
+                  }
+
+                  // Show error message
+                  addSystemMessage(`❌ ${data.error || "En feil oppstod"}`);
+
+                  // If it's a corrupted thread error, suggest starting new conversation
+                  if (data.error && data.error.includes("ugyldig tilstand")) {
+                    setTimeout(() => {
+                      if (
+                        confirm(
+                          "Samtalen er i en ugyldig tilstand. Vil du starte en ny samtale?"
+                        )
+                      ) {
+                        startNewConversation();
+                      }
+                    }, 500);
+                  }
+
+                  isStreaming = false;
+                  setStatus("idle", "Klar");
+                  break; // Stop processing this stream
+                } else if (currentEventType === "interrupt" || data.question) {
+                  console.log("🔔 Interrupt detected!");
+                  // Interrupt event - show interactive question
+                  currentEventType = null; // Reset
+
+                  // Remove streaming indicator
+                  if (currentStreamingMessage) {
+                    currentStreamingMessage.classList.remove("streaming");
+                    currentStreamingMessage = null;
+                  }
 
                   // Add interrupt with full data
                   addInterruptMessage(
@@ -1217,16 +1647,48 @@
                     (data.options && data.options.length > 0) ||
                     (data.clarifications && data.clarifications.length > 0);
 
+                  const chatInputArea =
+                    document.querySelector(".chat-input-area");
+
                   if (!hasInteractiveElements) {
-                    waitingForAnswer = false;
+                    // No structured options - show chat input for freeform answer
+                    if (chatInputArea) {
+                      chatInputArea.style.display = "block";
+                    }
                     sendBtn.disabled = false;
                     input.disabled = false;
-                    input.focus();
-                    setStatus("idle", "💬 Svar på spørsmålet...");
-                  } else {
                     waitingForAnswer = true;
-                    setStatus("waiting", "⏸️ Velg svar");
+                  } else {
+                    // Has structured options - hide chat input
+                    if (chatInputArea) {
+                      chatInputArea.style.display = "none";
+                    }
                   }
+
+                  isStreaming = false;
+                  setStatus("waiting", "⏸️ Venter på svar...");
+                } else if (data.type === "token") {
+                  // Filter out JSON tool outputs in normal mode
+                  let content = data.content;
+                  if (shouldFilterJSON(content)) {
+                    console.log("🔧 Skipping tool output JSON in normal mode");
+                    continue; // Skip this token entirely
+                  }
+
+                  accumulatedText += content;
+                  updateMessageContent(
+                    currentStreamingMessage,
+                    accumulatedText
+                  );
+                  tokenCount++;
+                  updateStats();
+                } else if (data.thread_id && !threadId) {
+                  threadId = data.thread_id;
+                  // Persist thread ID to survive page refresh
+                  localStorage.setItem("reiseregning_thread_id", threadId);
+                  addSystemMessage(
+                    `💬 Samtale startet (ID: ${threadId.substring(0, 8)}...)`
+                  );
                 } else if (data.report) {
                   // Show report
                   const reportDiv = document.createElement("div");
@@ -1234,11 +1696,20 @@
                   reportDiv.textContent = data.report;
                   currentStreamingMessage.parentElement.appendChild(reportDiv);
                   addSystemMessage("✅ Rapport generert!");
-                } else if (data.has_report !== undefined) {
+                } else if (currentEventType === "done" || data.has_report !== undefined) {
+                  // Done event - stream is complete
+                  console.log("✅ Stream completed (done event received)", data);
+                  console.log("🔚 Setting isStreaming=false and status=idle");
                   if (currentStreamingMessage) {
                     currentStreamingMessage.classList.remove("streaming");
+                    console.log("🔚 Removed streaming class from message");
                   }
-                  addSystemMessage("🎉 Fullført!");
+                  // Break out of the while loop to stop streaming
+                  isStreaming = false;
+                  setStatus("idle", "Klar");
+                  currentEventType = null;
+                  console.log("🔚 Breaking out of streaming loop");
+                  break; // Actually break out of the for loop
                 }
               }
             }
@@ -1248,8 +1719,12 @@
             currentStreamingMessage.classList.remove("streaming");
           }
 
-          // Clear interrupt flag after successful completion
+          // Clear interrupt flag after successful completion and show chat input again
           hasActiveInterrupt = false;
+          const chatInputArea = document.querySelector(".chat-input-area");
+          if (chatInputArea) {
+            chatInputArea.style.display = "block";
+          }
 
           if (!waitingForAnswer) {
             setStatus("idle", "Klar");
@@ -1271,72 +1746,93 @@
 
       async function answerInterrupt(answer) {
         waitingForAnswer = false;
-        hasActiveInterrupt = true; // We're still in interrupt mode until we send the answer
+        // DON'T clear hasActiveInterrupt here - we need it to be true so sendMessage()
+        // routes to the correct endpoint (/runs/{threadId}/stream)
+        // It will be cleared in sendMessage's finally block after the response is received
 
         // Disable all interrupt buttons
         const buttons = document.querySelectorAll(".interrupt-option");
         buttons.forEach((btn) => (btn.disabled = true));
 
-        // Add user's answer as message
-        addMessage("user", answer);
+        // Add user's answer as message - but make it user-friendly if it's JSON
+        let displayAnswer = answer;
+        try {
+          const parsed = JSON.parse(answer);
+          // If it's structured data from clarifications, show a friendly message
+          if (typeof parsed === "object" && parsed !== null) {
+            displayAnswer = "✓ Svar sendt";
+          }
+        } catch {
+          // Not JSON, use as-is
+        }
+        addMessage("user", displayAnswer);
+
+        // Show chat input area again
+        const chatInputArea = document.querySelector(".chat-input-area");
+        if (chatInputArea) {
+          chatInputArea.style.display = "block";
+        }
 
         // Re-enable input and send the answer (will use resume endpoint)
         const input = document.getElementById("chatInput");
         input.value = answer;
         await sendMessage();
+
+        // Clear interrupt flag after message is sent
+        hasActiveInterrupt = false;
+      }
+
+      // Start a new conversation (clear thread)
+      function startNewConversation() {
+        if (
+          confirm(
+            "Start ny samtale? Dette vil slette gjeldende samtale fra visningen."
+          )
+        ) {
+          // Clear localStorage
+          localStorage.removeItem("reiseregning_thread_id");
+
+          // Reset state
+          threadId = null;
+          tokenCount = 0;
+          eventCount = 0;
+          isStreaming = false;
+          currentStreamingMessage = null;
+          waitingForAnswer = false;
+          hasActiveInterrupt = false;
+          attachedFiles = [];
+
+          // Clear UI and add welcome message
+          const messagesDiv = document.getElementById("chatMessages");
+          messagesDiv.innerHTML = "";
+          addMessage("assistant", "Hei! 👋 Velkommen til r**AI**seregning.\n\nLast opp dine kvitteringer og fortell meg litt om reisen, så hjelper jeg deg å lage en profesjonell reiseregning!");
+
+          // Clear file previews
+          const filePreviewContainer = document.getElementById(
+            "filePreviewContainer"
+          );
+          filePreviewContainer.style.display = "none";
+          filePreviewContainer.innerHTML = "";
+
+          // Update stats
+          updateStats();
+
+          console.log("🆕 Started new conversation");
+        }
       }
 
       // Debug function to copy all chat content
       function copyDebugInfo() {
-        const messagesDiv = document.getElementById("chatMessages");
-        const messages = messagesDiv.querySelectorAll(".message");
+        if (!threadId) {
+          showToast("❌ Ingen thread ID");
+          return;
+        }
 
-        let debugText = "=== REISEREGNING CHAT DEBUG ===\n\n";
-        debugText += `Thread ID: ${threadId || "ingen"}\n`;
-        debugText += `Token Count: ${tokenCount}\n`;
-        debugText += `Event Count: ${eventCount}\n`;
-        debugText += `Is Streaming: ${isStreaming}\n`;
-        debugText += `Waiting for Answer: ${waitingForAnswer}\n`;
-        debugText += `Has Active Interrupt: ${hasActiveInterrupt}\n\n`;
-        debugText += "=== MELDINGER ===\n\n";
-
-        messages.forEach((msg, i) => {
-          const type = msg.classList.contains("user")
-            ? "USER"
-            : msg.classList.contains("system")
-            ? "SYSTEM"
-            : "ASSISTANT";
-          const content = msg.querySelector(".message-content");
-
-          debugText += `[${i + 1}] ${type}:\n`;
-          debugText += `${content.innerText}\n\n`;
-
-          // Check for interrupts
-          const interrupts = msg.querySelectorAll(".interrupt-option");
-          if (interrupts.length > 0) {
-            debugText += `  Valg: `;
-            interrupts.forEach((opt) => {
-              debugText += `"${opt.textContent.trim()}" `;
-            });
-            debugText += "\n\n";
-          }
-
-          // Check for clarifications
-          const clarifications = msg.querySelectorAll(".clarifications > div");
-          if (clarifications.length > 0) {
-            debugText += `  Clarifications:\n`;
-            clarifications.forEach((clar) => {
-              debugText += `    - ${clar.innerText}\n`;
-            });
-            debugText += "\n";
-          }
-        });
-
-        // Copy to clipboard
+        // Copy thread ID to clipboard
         navigator.clipboard
-          .writeText(debugText)
+          .writeText(threadId)
           .then(() => {
-            showToast("📋 Debug info kopiert!");
+            showToast("📋 Thread ID kopiert!");
           })
           .catch((err) => {
             console.error("Kunne ikke kopiere:", err);

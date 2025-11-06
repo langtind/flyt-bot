@@ -1,0 +1,25 @@
+{
+  "metadata": {
+    "generated_at": "2025-11-06T11:08:44.014459",
+    "generated_by": "Reiseregning Agent",
+    "version": "1.0",
+    "employee": {
+      "navn": "Arild Langtind"
+    }
+  },
+  "travel": {
+    "purpose": "kundemøte",
+    "destination": "Hamar",
+    "drove_car": true,
+    "km": 120,
+    "km_rate": 4.7,
+    "km_allowance": 564.0,
+    "toll_amount": 100.0
+  },
+  "receipts": [],
+  "summary": {
+    "total_receipts": 0,
+    "total_amount_nok": 664.0,
+    "currencies_used": []
+  }
+}

@@ -4,17 +4,23 @@ import uuid
 import base64
 import logging
 import asyncio
+import re
+import traceback
 from pathlib import Path
+from contextlib import asynccontextmanager
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Request
+from fastapi import FastAPI, HTTPException, File, Form, Request
+from fastapi import UploadFile as FastAPIUploadFile  # For type hints in endpoints
 from fastapi.responses import (
     JSONResponse,
     StreamingResponse,
     HTMLResponse,
     FileResponse,
 )
+from starlette.datastructures import UploadFile  # For isinstance checks
 from fastapi.middleware.cors import CORSMiddleware
 from langgraph.types import Command
+from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from typing import Optional, AsyncIterator
 
 from .models import (
@@ -26,8 +32,9 @@ from .models import (
     StreamRunRequest,
     StreamAnswerRequest,
 )
-from agent.graph import get_agent
+from agent.graph import get_agent, set_checkpointer
 from agent.tools import parse_receipt, extract_travel_info_from_receipts
+from agent.logger import ThreadLogger
 import json
 
 # Setup logging
@@ -36,7 +43,28 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="Reiseregning Agent API", version="0.1.0")
+
+# Global checkpointer lifecycle management
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Initialize and cleanup async resources"""
+    # Startup: Initialize AsyncSqliteSaver
+    logger.info("🚀 Initializing AsyncSqliteSaver checkpointer...")
+    async with AsyncSqliteSaver.from_conn_string("checkpoints.db") as checkpointer:
+        # Setup database tables (only needed first time)
+        await checkpointer.setup()
+        logger.info("✅ Checkpointer initialized and tables created")
+
+        # Make checkpointer available to agent
+        set_checkpointer(checkpointer)
+
+        yield  # Server runs here
+
+    # Shutdown: Checkpointer closes automatically via context manager
+    logger.info("🛑 Checkpointer closed")
+
+
+app = FastAPI(title="Reiseregning Agent API", version="0.1.0", lifespan=lifespan)
 
 # Add CORS middleware for web interface
 app.add_middleware(
@@ -75,8 +103,67 @@ async def streaming_demo():
     return FileResponse(html_path)
 
 
+@app.get("/files/{thread_id}/outputs/{filename}")
+async def download_file(thread_id: str, filename: str):
+    """
+    Download generated expense report files (PDF or JSON).
+
+    Files are stored in thread-specific folders to support multiple users
+    and conversations. Each thread has its own isolated file storage.
+
+    Args:
+        thread_id: Thread ID of the conversation
+        filename: Name of the file to download (e.g., "reiseregning.pdf" or "reiseregning.json")
+
+    Returns:
+        FileResponse with the requested file
+
+    Raises:
+        HTTPException 404: If file doesn't exist
+        HTTPException 400: If filename is invalid (path traversal attempt)
+    """
+    # Validate filename to prevent path traversal attacks
+    if ".." in filename or "/" in filename or "\\" in filename:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid filename",
+        )
+
+    # Validate thread_id to prevent path traversal
+    if ".." in thread_id or "/" in thread_id or "\\" in thread_id:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid thread_id",
+        )
+
+    # Construct safe file path
+    file_path = Path("files") / thread_id / "outputs" / filename
+
+    # Check if file exists
+    if not file_path.exists():
+        raise HTTPException(
+            status_code=404,
+            detail=f"File not found: {filename}",
+        )
+
+    # Determine media type based on extension
+    media_type = None
+    if filename.endswith(".pdf"):
+        media_type = "application/pdf"
+    elif filename.endswith(".json"):
+        media_type = "application/json"
+
+    return FileResponse(
+        path=str(file_path),
+        media_type=media_type,
+        filename=filename,
+    )
+
+
 @app.post("/upload", response_model=CreateRunResponse)
-async def upload_receipt(receipts: list[UploadFile] = File(...), navn: str = Form(...)):
+async def upload_receipt(
+    receipts: list[FastAPIUploadFile] = File(...), navn: str = Form(...)
+):
     """
     Upload receipt file(s) and create expense report run.
 
@@ -263,10 +350,12 @@ async def upload_receipt(receipts: list[UploadFile] = File(...), navn: str = For
 
     # Start agent execution
     logger.info(f"🤖 Starting agent execution...")
-    result = agent.invoke({"messages": [{"role": "user", "content": message}]}, config)
+    result = await agent.ainvoke(
+        {"messages": [{"role": "user", "content": message}]}, config
+    )
 
     # Determine status
-    state = agent.get_state(config)
+    state = await agent.aget_state(config)
     status = "running"
 
     if state.tasks and len(state.tasks) > 0:
@@ -294,7 +383,7 @@ async def upload_receipt(receipts: list[UploadFile] = File(...), navn: str = For
 
 
 @app.post("/runs", response_model=CreateRunResponse)
-def create_run(body: CreateRunRequest):
+async def create_run(body: CreateRunRequest):
     """
     Create new agent run.
 
@@ -326,7 +415,7 @@ def create_run(body: CreateRunRequest):
 
 
 @app.get("/runs/{run_id}/status", response_model=GetStatusResponse)
-def get_status(run_id: str):
+async def get_status(run_id: str):
     """
     Get current status of agent run.
 
@@ -339,7 +428,7 @@ def get_status(run_id: str):
 
     try:
         # Get state from checkpointer
-        state = agent.get_state(config)
+        state = await agent.aget_state(config)
 
         if state is None or not state.values:
             logger.warning(f"⚠️  Run not found: {run_id}")
@@ -395,7 +484,7 @@ def get_status(run_id: str):
 
 
 @app.post("/runs/{run_id}/answer", response_model=SubmitAnswerResponse)
-def submit_answer(run_id: str, body: SubmitAnswerRequest):
+async def submit_answer(run_id: str, body: SubmitAnswerRequest):
     """
     Submit answer to interrupted agent run.
 
@@ -412,10 +501,10 @@ def submit_answer(run_id: str, body: SubmitAnswerRequest):
     try:
         # Resume agent with user's answer
         logger.info(f"🤖 Resuming agent execution...")
-        result = agent.invoke(Command(resume=body.answer), config)
+        result = await agent.ainvoke(Command(resume=body.answer), config)
 
         # Get updated state after invoke to check for new interrupts
-        state = agent.get_state(config)
+        state = await agent.aget_state(config)
 
         # Check for interrupts in state.tasks (LangGraph 1.0)
         interrupt_data = None
@@ -469,13 +558,16 @@ def submit_answer(run_id: str, body: SubmitAnswerRequest):
 
 
 @app.post("/runs/stream")
-async def stream_run(request: Request):
+async def stream_run(request: Request, debug: bool = False):
     """
     Start or continue an agent run with real-time streaming.
     Supports both JSON and multipart/form-data (with file uploads).
 
     If thread_id is provided, continues the existing conversation.
     Otherwise, starts a new conversation.
+
+    Args:
+        debug: If True, includes tool outputs and raw data in stream (default: False)
 
     Streams events in Server-Sent Events (SSE) format:
     - node_start: When a node begins execution
@@ -501,30 +593,50 @@ async def stream_run(request: Request):
         uploaded_files = []
     elif "multipart/form-data" in content_type:
         # FormData request (with possible files)
+        logger.info("📦 Parsing multipart/form-data")
         form = await request.form()
+        logger.info(f"📦 Form keys: {list(form.keys())}")
         message_text = form.get("message")
         user_navn = form.get("navn")
         tid = form.get("thread_id")
         # Get files and filter out non-UploadFile items
         files_raw = form.getlist("files")
+        logger.info(f"📦 Raw files list: {files_raw}")
+        logger.info(f"📦 Files list length: {len(files_raw)}")
+        for idx, f in enumerate(files_raw):
+            logger.info(
+                f"📦 File {idx}: type={type(f)}, isinstance(UploadFile)={isinstance(f, UploadFile)}"
+            )
         uploaded_files = [f for f in files_raw if isinstance(f, UploadFile)]
+        logger.info(f"📦 Filtered uploaded_files: {len(uploaded_files)}")
     else:
         raise HTTPException(
             status_code=400,
             detail="Content-Type must be application/json or multipart/form-data",
         )
 
-    # Validate required fields
-    if not message_text or not user_navn:
-        logger.error(
-            f"❌ Missing fields - message: {bool(message_text)}, navn: {bool(user_navn)}"
-        )
+    # Validate required fields - message is optional if files are provided
+    if not user_navn:
+        logger.error(f"❌ Missing navn field")
         raise HTTPException(
             status_code=400,
-            detail="Missing required fields: 'message' and 'navn' are required",
+            detail="Missing required field: 'navn' is required",
         )
 
-    msg_preview = message_text[:50] + "..." if len(message_text) > 50 else message_text
+    if not message_text and not uploaded_files:
+        logger.error(f"❌ No message or files provided")
+        raise HTTPException(
+            status_code=400,
+            detail="Either 'message' or file uploads are required",
+        )
+
+    # Use default message if only files provided
+    if not message_text and uploaded_files:
+        message_text = "Her er noen kvitteringer"
+        logger.info(f"📝 No message text - using default: '{message_text}'")
+
+    msg_text = str(message_text) if message_text else ""
+    msg_preview = (msg_text[:50] + "...") if len(msg_text) > 50 else msg_text
     logger.info(
         f"📨 Received - message: '{msg_preview}', navn: {user_navn}, files: {len(uploaded_files)}"
     )
@@ -543,38 +655,103 @@ async def stream_run(request: Request):
     parsed_receipts = []
     if uploaded_files:
         logger.info(f"📎 Processing {len(uploaded_files)} uploaded files")
+
+        # Create uploads directory for this thread
+        uploads_dir = Path("files") / thread_id / "uploads"
+        uploads_dir.mkdir(parents=True, exist_ok=True)
+
         for file in uploaded_files:
             try:
                 content = await file.read()
+                file_size = len(content)
+
+                # Save file to thread folder
+                file_path = uploads_dir / file.filename
+                with open(file_path, "wb") as f:
+                    f.write(content)
+                logger.info(f"💾 Saved file to {file_path}")
+
                 # Convert to base64 for parse_receipt tool
                 base64_content = base64.b64encode(content).decode("utf-8")
-                result = parse_receipt.invoke({"image_data": base64_content})
+                result = parse_receipt.invoke({"input_data": base64_content})
+
                 if result:
-                    parsed_receipts.append(result)
+                    # Convert Pydantic model to dict for consistent handling
+                    result_dict = (
+                        result.model_dump() if hasattr(result, "model_dump") else result
+                    )
+                    parsed_receipts.append(result_dict)
                     logger.info(
-                        f"✅ Parsed receipt: {result.get('merchant', 'Unknown')}"
+                        f"✅ Parsed receipt: {result_dict.get('merchant', 'Unknown')}"
+                    )
+
+                    # Log file upload with parse result
+                    ThreadLogger.log_file_upload(
+                        thread_id=thread_id,
+                        filename=file.filename,
+                        size=file_size,
+                        parse_result=result_dict,
+                        saved_path=str(file_path)
+                    )
+                else:
+                    # Log file upload even if parsing failed
+                    ThreadLogger.log_file_upload(
+                        thread_id=thread_id,
+                        filename=file.filename,
+                        size=file_size,
+                        saved_path=str(file_path)
                     )
             except Exception as e:
                 logger.error(f"❌ Error parsing file {file.filename}: {e}")
+                # Log error
+                ThreadLogger.log_error(
+                    thread_id=thread_id,
+                    error=f"Failed to process file {file.filename}: {str(e)}",
+                    context={"filename": file.filename}
+                )
 
     # Build initial message with parsed receipts context
     logger.info("🔨 Building initial message...")
+
+    # Add thread_id to message so agent can use it for file operations
+    thread_metadata = f"[system: thread_id={thread_id}]"
+
     if parsed_receipts:
         logger.info("🔨 Found %s parsed receipts", len(parsed_receipts))
         receipts_summary = "\n".join(
             [
                 f"• {r.get('merchant', 'Unknown')}: {r.get('total', 0)} {r.get('currency', 'NOK')}"
-                + (f" ({r.get('date', 'ingen dato')})" if r.get("date") else "")
+                + (
+                    f" ({r.get('date', 'ingen dato')})"
+                    if r.get("date")
+                    else (
+                        f" (betalt {r.get('payment_date')})"
+                        if r.get("payment_date")
+                        else ""
+                    )
+                )
+                + (f" - {r.get('end_date')}" if r.get("end_date") else "")
                 for r in parsed_receipts
             ]
         )
         initial_message = (
-            f"{message_text}\n\n[Opplastede kvitteringer:\n{receipts_summary}]"
+            f"{thread_metadata}\n{message_text}\n\n[Opplastede kvitteringer:\n{receipts_summary}]"
         )
-        logger.info("🔨 Initial message with receipts: %s", initial_message[:200])
+        logger.info("🔨 Initial message with receipts: %s", str(initial_message)[:200])
     else:
-        initial_message = message_text
-        logger.info("🔨 Initial message (no receipts): %s", initial_message[:200])
+        initial_message = f"{thread_metadata}\n{message_text}"
+        logger.info("🔨 Initial message (no receipts): %s", str(initial_message)[:200])
+
+    # Log user message
+    ThreadLogger.log_message(
+        thread_id=thread_id,
+        role="user",
+        content=message_text,
+        metadata={
+            "files_count": len(uploaded_files),
+            "receipts_parsed": len(parsed_receipts)
+        }
+    )
 
     logger.info("🔨 Creating event_generator...")
 
@@ -594,13 +771,105 @@ async def stream_run(request: Request):
                 {"thread_id": thread_id, "status": "started"}
             ) + "\n\n"
 
+            # Check if this is resuming an interrupt or mid-execution
+            if is_continuation:
+                logger.info("🔍 Checking for existing interrupt...")
+                state = await agent.aget_state(config)  # type: ignore
+                logger.info(
+                    f"📊 State info: next={state.next}, tasks={len(state.tasks) if state.tasks else 0}"
+                )
+
+                has_interrupt = (
+                    state.tasks
+                    and len(state.tasks) > 0
+                    and state.tasks[0].interrupts
+                    and len(state.tasks[0].interrupts) > 0
+                )
+                is_mid_execution = state.next and len(state.next) > 0
+
+                # Check for malformed message history (AIMessage with tool_calls but no ToolMessage)
+                messages = state.values.get("messages", [])
+                has_unanswered_tool_calls = False
+                if messages:
+                    logger.info(
+                        f"📧 Checking {len(messages)} messages for unanswered tool calls"
+                    )
+                    for i, msg in enumerate(reversed(messages)):
+                        msg_type = type(msg).__name__
+                        has_tc = hasattr(msg, "tool_calls") and msg.tool_calls  # type: ignore
+                        has_tcid = hasattr(msg, "tool_call_id")  # type: ignore
+                        logger.info(
+                            f"  Message {len(messages)-i-1}: {msg_type}, has_tool_calls={has_tc}, has_tool_call_id={has_tcid}"
+                        )
+
+                        if has_tc:
+                            # Found AI message with tool calls - check if there's a ToolMessage after it
+                            logger.warning(
+                                f"  ⚠️  Found AIMessage with tool_calls at position {len(messages)-i-1}"
+                            )
+                            has_unanswered_tool_calls = True
+                            break
+                        elif has_tcid:
+                            # Found ToolMessage - tool calls are answered
+                            logger.info(
+                                f"  ✅ Found ToolMessage - tool calls are answered"
+                            )
+                            has_unanswered_tool_calls = False
+                            break
+
+                if has_unanswered_tool_calls:
+                    # AUTO-REPAIR: User sent interrupt answer to wrong endpoint (/runs/stream instead of /runs/{threadId}/stream)
+                    # Instead of terminating, treat this message as an interrupt answer
+                    logger.warning(
+                        "⚠️  Found unanswered tool calls - likely interrupt answer sent to wrong endpoint"
+                    )
+                    logger.info(
+                        "🔧 AUTO-REPAIR: Treating message as interrupt answer (using Command(resume=...))"
+                    )
+                    # Log auto-repair
+                    ThreadLogger.log_auto_repair(
+                        thread_id=thread_id,
+                        issue="Found unanswered tool calls - interrupt answer sent to wrong endpoint",
+                        action="Using Command(resume=...) to treat message as interrupt answer"
+                    )
+                    ThreadLogger.log_resume(thread_id=thread_id, answer=initial_message)
+                    # Use Command(resume=...) to answer the interrupt
+                    input_data = Command(resume=initial_message)
+                elif has_interrupt:
+                    logger.info(
+                        "✅ Resuming interrupted conversation with Command(resume=...)"
+                    )
+                    # Log resume
+                    ThreadLogger.log_resume(thread_id=thread_id, answer=initial_message)
+                    # Use Command(resume=...) to properly answer the interrupt
+                    input_data = Command(resume=initial_message)
+                elif is_mid_execution:
+                    logger.info(
+                        "⏩ Graph is mid-execution - resuming with None to continue"
+                    )
+                    # Graph is in the middle of execution (has next nodes to run)
+                    # Don't send new input - just let it continue by passing None
+                    input_data = None  # type: ignore
+                else:
+                    logger.info("📝 Continuing conversation with new message")
+                    # Regular continuation with new user message
+                    input_data = {"messages": [("user", initial_message)]}
+            else:
+                logger.info("🆕 Starting new conversation")
+                input_data = {"messages": [("user", initial_message)]}
+
             # Stream the agent execution
             # We use multiple stream modes to capture different types of events
-            logger.info("🚀 Step 2: Starting agent.astream()")
-            async for chunk in agent.astream(
-                {"messages": [("user", initial_message)]},
-                config=config,
-                stream_mode=["values", "updates", "messages"],
+            # Track accumulated assistant response for logging
+            accumulated_response = ""
+
+            logger.info("🚀 Step 2: Starting agent.astream() [debug=%s]", debug)
+            async for chunk in agent.astream(  # type: ignore
+                input_data,  # type: ignore
+                config=config,  # type: ignore
+                stream_mode=[
+                    "messages"
+                ],  # Only stream actual messages, not updates or values
             ):
                 # chunk is a tuple: (stream_mode, data)
                 stream_mode, data = chunk
@@ -609,34 +878,88 @@ async def stream_run(request: Request):
                 if stream_mode == "messages":
                     # LLM tokens - stream these in real-time
                     message_chunk, metadata = data
+
+                    # Only stream AIMessage content, skip ToolMessage unless debug=True
                     if hasattr(message_chunk, "content") and message_chunk.content:
+                        # Check if this is a ToolMessage (has tool_call_id)
+                        is_tool_message = hasattr(message_chunk, "tool_call_id")
+
+                        # Check if this is a ToolCall being made (tool_calls attribute)
+                        has_tool_calls = hasattr(message_chunk, "tool_calls") and message_chunk.tool_calls  # type: ignore
+
+                        # Skip tool messages in normal mode
+                        if is_tool_message and not debug:
+                            logger.debug("🔧 Skipping ToolMessage (debug=False)")
+                            continue
+
+                        # Get the content
+                        content = str(message_chunk.content)  # type: ignore
+
+                        # In debug mode, prefix tool messages
+                        if is_tool_message and debug:
+                            content = f"[TOOL OUTPUT] {content}"
+
+                        # Skip if this chunk ONLY contains tool_calls (no actual text content)
+                        # This happens when LLM makes a tool call - we don't want to show the JSON args
+                        if has_tool_calls and not content.strip():
+                            logger.debug("🔧 Skipping empty content with tool_calls")
+                            continue
+
+                        # Filter out content that looks like tool call arguments (JSON blobs)
+                        # These sometimes appear as content before the actual human-readable text
+                        if (
+                            not debug
+                            and content.strip().startswith("{")
+                            and content.strip().endswith("}")
+                        ):
+                            # Try to parse as JSON - if it succeeds and looks like tool args, skip it
+                            try:
+                                parsed = json.loads(content.strip())
+                                # Check if it has keys typical of our tool arguments
+                                if isinstance(parsed, dict) and any(
+                                    key in parsed
+                                    for key in [
+                                        "destination",
+                                        "start_date",
+                                        "end_date",
+                                        "purpose",
+                                        "confidence",
+                                    ]
+                                ):
+                                    logger.debug("🔧 Skipping tool argument JSON blob")
+                                    continue
+                            except json.JSONDecodeError:
+                                pass  # Not JSON, keep it
+
+                        # In debug mode, show tool calls
+                        if has_tool_calls and debug:
+                            tool_calls_json = json.dumps([tc for tc in message_chunk.tool_calls])  # type: ignore
+                            content = f"{content}\n[TOOL CALLS] {tool_calls_json}"
+
                         event_data = {
                             "type": "token",
-                            "content": str(message_chunk.content),
-                            "node": metadata.get("langgraph_node", "unknown"),
+                            "content": content,
+                            "node": metadata.get("langgraph_node", "unknown"),  # type: ignore
                         }
                         yield f"event: token\n"
                         yield "data: " + json.dumps(event_data) + "\n\n"
 
-                elif stream_mode == "updates":
-                    # Node updates - show progress
-                    for node_name, node_data in data.items():
-                        event_data = {
-                            "type": "node_update",
-                            "node": node_name,
-                            "data": str(node_data)[:500],  # Truncate for safety
-                        }
-                        yield f"event: node_update\n"
-                        yield "data: " + json.dumps(event_data) + "\n\n"
-
-                elif stream_mode == "values":
-                    # Full state values - useful for debugging
-                    logger.debug("📊 Received values update")
-                    pass  # Skip full state in stream to reduce noise
+                        # Accumulate assistant responses for logging (skip tool messages)
+                        if not is_tool_message:
+                            accumulated_response += content
 
             # Check final state for interrupts or completion
             logger.info("🚀 Step 3: Stream completed, checking final state")
-            state = agent.get_state(config)
+            state = await agent.aget_state(config)
+
+            # Log accumulated assistant response
+            if accumulated_response.strip():
+                ThreadLogger.log_message(
+                    thread_id=thread_id,
+                    role="assistant",
+                    content=accumulated_response,
+                    metadata={"streaming": True}
+                )
 
             # Check for interrupts
             logger.info("🚀 Step 4: Checking for interrupts")
@@ -680,11 +1003,19 @@ async def stream_run(request: Request):
                             interrupt_data = {"data": str(interrupt_value)}
 
                         logger.info("✅ Serialized interrupt data successfully")
-                        json_str = json.dumps(interrupt_data, indent=2)
+                        json_str = json.dumps(interrupt_data)  # No indent for SSE
                         logger.info(
-                            "📤 Sending interrupt JSON (%s chars):\n%s",
+                            "📤 Sending interrupt JSON (%s chars): %s",
                             len(json_str),
                             json_str[:300],
+                        )
+
+                        # Log interrupt
+                        ThreadLogger.log_interrupt(
+                            thread_id=thread_id,
+                            question=interrupt_data.get("question", str(interrupt_value)),
+                            clarifications=interrupt_data.get("clarifications"),
+                            context=interrupt_data.get("context")
                         )
 
                         yield "event: interrupt\n"
@@ -712,16 +1043,39 @@ async def stream_run(request: Request):
                     yield "data: " + json.dumps({"report": content}) + "\n\n"
                     report_found = True
                     logger.info(f"✅ Stream completed with report")
+
+                    # Extract URLs from content for logging
+                    pdf_match = re.search(r'/files/[^/]+/outputs/[^)\s]+\.pdf', content)
+                    json_match = re.search(r'/files/[^/]+/outputs/[^)\s]+\.json', content)
+
+                    if pdf_match or json_match:
+                        ThreadLogger.log_report_generated(
+                            thread_id=thread_id,
+                            pdf_url=pdf_match.group(0) if pdf_match else "",
+                            json_url=json_match.group(0) if json_match else ""
+                        )
                     break
 
             # Send completion event
+            logger.info(f"🚀 Step 5: Sending done event (has_report={report_found})")
             yield f"event: done\n"
             yield "data: " + json.dumps(
                 {"thread_id": thread_id, "has_report": report_found}
             ) + "\n\n"
 
+            # CRITICAL: Ensure the done event is flushed before stream closes
+            # Without this, the connection may close before client receives final event
+            await asyncio.sleep(0.1)  # Small delay to ensure delivery
+            logger.info(f"✅ Done event sent successfully")
+
         except Exception as e:
             logger.error(f"❌ Streaming error: {e}")
+            # Log error
+            ThreadLogger.log_error(
+                thread_id=thread_id,
+                error=str(e),
+                stack_trace=traceback.format_exc()
+            )
             yield f"event: error\n"
             yield "data: " + json.dumps({"error": str(e)}) + "\n\n"
 
@@ -763,15 +1117,42 @@ async def stream_answer(thread_id: str, body: StreamAnswerRequest):
             agent = get_agent()
             config = {"configurable": {"thread_id": thread_id}}
 
+            # Validate that there's actually an active interrupt before resuming
+            state = await agent.aget_state(config)
+            has_interrupt = (
+                state.tasks
+                and len(state.tasks) > 0
+                and state.tasks[0].interrupts
+                and len(state.tasks[0].interrupts) > 0
+            )
+
+            if not has_interrupt:
+                logger.warning(
+                    f"⚠️  No active interrupt found for thread {thread_id}, "
+                    f"but resume endpoint was called. This may indicate a frontend routing bug."
+                )
+                # Error out - this endpoint should only be used for interrupt resume
+                yield f"event: error\n"
+                yield "data: " + json.dumps(
+                    {
+                        "error": "No active interrupt to resume. Please use /runs/stream endpoint instead.",
+                        "thread_id": thread_id,
+                    }
+                ) + "\n\n"
+                return
+
             # Send resume event
             yield f"event: resume\n"
             yield "data: " + json.dumps(
                 {"thread_id": thread_id, "status": "resuming"}
             ) + "\n\n"
 
+            # Inject thread_id into answer for agent context
+            answer_with_context = f"[system: thread_id={thread_id}]\n{body.answer}"
+
             # Stream the resumed agent execution
             async for chunk in agent.astream(
-                Command(resume=body.answer),
+                Command(resume=answer_with_context),
                 config=config,
                 stream_mode=["values", "updates", "messages"],
             ):
@@ -801,7 +1182,7 @@ async def stream_answer(thread_id: str, body: StreamAnswerRequest):
                         yield "data: " + json.dumps(event_data) + "\n\n"
 
             # Check final state
-            state = agent.get_state(config)
+            state = await agent.aget_state(config)
 
             # Check for new interrupts
             if state.tasks and len(state.tasks) > 0:

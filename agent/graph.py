@@ -17,7 +17,7 @@ from typing import Literal
 from langchain_openai import ChatOpenAI
 from langchain_core.messages import SystemMessage, AIMessage
 from langgraph.graph import StateGraph, START, END, MessagesState
-from langgraph.checkpoint.memory import MemorySaver
+from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.prebuilt import ToolNode
 
 from .prompts import get_system_prompt
@@ -29,11 +29,20 @@ from .tools import (
     convert_currency,
     validate_expense_data,
     generate_report,
-    generate_pdf,
-    export_json,
     generate_report_preview,
     finalize_pdf_and_json,
+    generate_pdf,
+    export_json,
 )
+
+# Global checkpointer - set by FastAPI lifespan
+_global_checkpointer = None
+
+
+def set_checkpointer(checkpointer: AsyncSqliteSaver):
+    """Set the global checkpointer instance (called from FastAPI lifespan)"""
+    global _global_checkpointer
+    _global_checkpointer = checkpointer
 
 
 def create_expense_agent():
@@ -182,23 +191,27 @@ def create_expense_agent():
 
     # --- Setup Persistence ---
 
-    # MemorySaver for async support:
-    # - Works seamlessly with async/await and streaming
-    # - Persistence: Resume across requests via thread_id (in-memory only)
+    # Use global AsyncSqliteSaver checkpointer (initialized in FastAPI lifespan)
+    # - Stores conversation state in SQLite database file
+    # - Survives server restarts (persistent to disk)
+    # - Supports async/await and streaming
     # - Human-in-the-loop: Pause on interrupt() calls (e.g., ask_user)
-    # - Full conversation history within session
+    # - Resume across sessions via thread_id
     #
-    # Note: MemorySaver stores state in memory (not persisted to disk).
-    # For production with disk persistence, consider AsyncSqliteSaver with proper setup.
-    # See: https://langchain-ai.github.io/langgraph/reference/checkpoints/#asyncsqlitesaver
+    # Database file: checkpoints.db in project root
+    # Checkpointer is set via set_checkpointer() during FastAPI startup
 
-    checkpointer = MemorySaver()
+    if _global_checkpointer is None:
+        raise RuntimeError(
+            "Checkpointer not initialized. "
+            "Ensure FastAPI lifespan has completed startup."
+        )
 
     # --- Compile ---
 
     # Compile graph with checkpointer
     # This creates the executable agent
-    agent = workflow.compile(checkpointer=checkpointer)
+    agent = workflow.compile(checkpointer=_global_checkpointer)
 
     return agent
 

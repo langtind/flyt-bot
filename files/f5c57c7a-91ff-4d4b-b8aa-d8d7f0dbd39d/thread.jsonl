@@ -1,0 +1,1 @@
+{"timestamp": "2025-11-06T11:43:08.357682", "event_type": "message_sent", "data": {"role": "user", "content": "test med logger", "content_length": 15, "metadata": {"files_count": 0, "receipts_parsed": 0}}}

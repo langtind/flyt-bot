@@ -25,7 +25,12 @@
       "WebFetch(domain:github.com)",
       "WebFetch(domain:smith.langchain.com)",
       "Bash(timeout 120 uv run python:*)",
-      "Bash(curl:*)"
+      "Bash(curl:*)",
+      "Bash(lsof:*)",
+      "Bash(cloudflared tunnel:*)",
+      "Bash(sudo kill:*)",
+      "Bash(dig:*)",
+      "Bash(open:*)"
     ],
     "deny": [],
     "ask": []

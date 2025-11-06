@@ -1,24 +1,25 @@
 {
   "metadata": {
-    "generated_at": "2025-11-05T23:13:03.378121",
+    "generated_at": "2025-11-06T10:06:02.450478",
     "generated_by": "Reiseregning Agent",
     "version": "1.0",
     "employee": {
-      "navn": "Bruker"
+      "navn": "Arild Langtind"
     }
   },
   "travel": {
-    "purpose": "kundemøte",
-    "destination": "Bergen",
+    "purpose": "Kundebesøk hos Norsk Tipping",
+    "destination": "Hamar",
     "drove_car": true,
     "km": 100,
-    "start_location": "Bergen",
-    "end_location": "Fana"
+    "km_rate": 4.7,
+    "km_allowance": 470.0,
+    "toll_amount": 120.0
   },
   "receipts": [],
   "summary": {
     "total_receipts": 0,
-    "total_amount_nok": 0.0,
+    "total_amount_nok": 590.0,
     "currencies_used": []
   }
 }

@@ -1,0 +1,52 @@
+{
+  "metadata": {
+    "generated_at": "2025-11-06T12:58:32.588629",
+    "generated_by": "Reiseregning Agent",
+    "version": "1.0",
+    "employee": {
+      "navn": "Dambakk"
+    }
+  },
+  "travel": {
+    "purpose": "Møter",
+    "destination": "Norsk Tipping, Hamar",
+    "transport_methods": [
+      "train",
+      "taxi"
+    ],
+    "drove_car": false
+  },
+  "receipts": [
+    {
+      "merchant": "Vy Tog AS",
+      "date": "2025-11-03",
+      "total": 422.0,
+      "currency": "NOK"
+    },
+    {
+      "merchant": "Ruter AS",
+      "date": "2025-11-03",
+      "total": 487.0,
+      "currency": "NOK"
+    },
+    {
+      "merchant": "Taxi 03050",
+      "date": "2025-11-03",
+      "total": 169.0,
+      "currency": "NOK"
+    },
+    {
+      "merchant": "TAXI",
+      "date": "2025-11-03",
+      "total": 140.0,
+      "currency": "NOK"
+    }
+  ],
+  "summary": {
+    "total_receipts": 4,
+    "total_amount_nok": 1218.0,
+    "currencies_used": [
+      "NOK"
+    ]
+  }
+}

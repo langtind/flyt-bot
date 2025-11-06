@@ -21,7 +21,21 @@ class ParsedReceipt(BaseModel):
     """Structured receipt data extracted by LLM"""
 
     merchant: str | None = Field(None, description="Business/merchant name")
-    date: str | None = Field(None, description="Transaction date in YYYY-MM-DD format")
+
+    # Multiple dates for travel receipts
+    date: str | None = Field(
+        None,
+        description="Primary service date (check-in, flight departure, service date) in YYYY-MM-DD format",
+    )
+    payment_date: str | None = Field(
+        None,
+        description="Transaction/payment date (when payment was made) in YYYY-MM-DD format",
+    )
+    end_date: str | None = Field(
+        None,
+        description="Service end date (check-out, return flight, rental end) in YYYY-MM-DD format",
+    )
+
     total: float | None = Field(None, description="Total amount as number")
     currency: str | None = Field(
         None, description="ISO currency code (NOK, EUR, USD, etc.)"
@@ -35,7 +49,13 @@ class ReceiptExport(BaseModel):
     """Strict schema for receipt in JSON export"""
 
     merchant: str = Field(..., description="Business/merchant name")
-    date: str = Field(..., description="Transaction date in YYYY-MM-DD format")
+    date: str = Field(..., description="Primary service date in YYYY-MM-DD format")
+    payment_date: str | None = Field(
+        None, description="Transaction/payment date in YYYY-MM-DD format"
+    )
+    end_date: str | None = Field(
+        None, description="Service end date in YYYY-MM-DD format"
+    )
     total: float = Field(..., description="Original amount")
     currency: str = Field(..., description="ISO currency code (NOK, EUR, USD, etc.)")
     converted_amount: float | None = Field(
@@ -195,6 +215,36 @@ def _extract_text_from_pdf(pdf_data: bytes) -> str:
         return ""
 
 
+def _pdf_to_image(pdf_data: bytes) -> bytes:
+    """Convert first page of PDF to JPEG image bytes.
+
+    Used for scanned/image-based PDFs that don't have extractable text.
+
+    Args:
+        pdf_data: PDF file bytes
+
+    Returns:
+        JPEG image bytes of first page
+    """
+    try:
+        from pdf2image import convert_from_bytes
+
+        # Convert first page to image
+        images = convert_from_bytes(pdf_data, first_page=1, last_page=1, dpi=200)
+
+        if not images:
+            raise ValueError("No pages in PDF")
+
+        # Convert to JPEG bytes
+        img = images[0]
+        output = BytesIO()
+        img.save(output, format="JPEG", quality=85, optimize=True)
+        return output.getvalue()
+
+    except Exception as e:
+        raise ValueError(f"Failed to convert PDF to image: {e}")
+
+
 def _is_base64(s: str) -> bool:
     """Check if string looks like base64 encoded data"""
     try:
@@ -318,56 +368,81 @@ If you cannot find a field, return null for that field.
                     result = structured_llm.invoke(prompt)
                     return result
                 else:
-                    # Poor text extraction - would need image extraction from PDF
-                    # For now, fall back to text parsing of what we have
-                    prompt = f"""This is low-quality text extracted from a PDF receipt. Do your best to extract:
+                    # Poor/no text extraction - PDF is likely a scanned image
+                    # Convert PDF to image and use vision API instead
+                    image_data = _pdf_to_image(file_data)
+                    # Now treat it as an image and continue below
+                    file_data = image_data
 
-{text if text else "No text could be extracted"}
+            # Image file (or PDF converted to image) - use vision
+            # Compress image first to avoid token limit (171KB → 64KB saves ~100K tokens!)
+            compressed_data = _compress_image(file_data, max_size_kb=80)
 
-Return structured data (fields may be null if not found):
-- merchant
-- date (YYYY-MM-DD)
-- total (number)
-- currency (ISO code)
-"""
-                    result = structured_llm.invoke(prompt)
-                    return result
-            else:
-                # Image file - use vision
-                # Compress image first to avoid token limit (171KB → 64KB saves ~100K tokens!)
-                compressed_data = _compress_image(file_data, max_size_kb=80)
+            # Convert to base64 for vision API
+            image_b64 = base64.b64encode(compressed_data).decode("utf-8")
 
-                # Convert to base64 for vision API
-                image_b64 = base64.b64encode(compressed_data).decode("utf-8")
+            # Use LangChain's HumanMessage format for vision
+            message = HumanMessage(
+                content=[
+                    {
+                        "type": "text",
+                        "text": """Analyze this receipt image carefully and extract:
+- merchant: The business/merchant name (company name, hotel name, airline, car rental, etc.)
 
-                # Use LangChain's HumanMessage format for vision
-                message = HumanMessage(
-                    content=[
-                        {
-                            "type": "text",
-                            "text": """Analyze this receipt image and extract:
-- merchant: The business/merchant name
-- date: Transaction date in YYYY-MM-DD format
-- total: The total amount as a number
+DATES - Extract up to THREE different dates if visible (be very thorough):
+- date: PRIMARY service date in YYYY-MM-DD format. This is:
+  * For hotels: Check-in date
+  * For flights: Departure date (outbound flight)
+  * For car rental: Rental start date
+  * For general purchases: Service/delivery date
+  * Look for: "Check-in", "Arrival", "Departure", "Service Date", "Stay Date"
+
+- payment_date: TRANSACTION/PAYMENT date in YYYY-MM-DD format when money was charged:
+  * Look for: "Transaction Date", "Payment Date", "Charge Date", "Billed Date", "Invoice Date"
+  * Often at the bottom of receipt or near card number
+  * May be different from service date (e.g., paid in advance)
+
+- end_date: SERVICE END date in YYYY-MM-DD format (only for multi-day services):
+  * For hotels: Check-out date
+  * For flights: Return date (if round-trip shown)
+  * For car rental: Return date
+  * Look for: "Check-out", "Return", "End Date", "Until"
+  * Set to null if this is a single-day/one-time purchase
+
+- total: The total amount as a number (the final amount charged)
 - currency: ISO currency code (EUR, NOK, USD, etc.)
 
-If you cannot find a field, set it to null.""",
-                        },
-                        {
-                            "type": "image_url",
-                            "image_url": {"url": f"data:image/jpeg;base64,{image_b64}"},
-                        },
-                    ]
-                )
+IMPORTANT: Be very thorough when looking for dates. Check:
+- Header and footer areas
+- Next to guest/customer info
+- Near confirmation numbers
+- In date ranges (e.g., "Oct 29-30, 2025" means date=2025-10-29, end_date=2025-10-30)
+- Multiple formats: "10/29/2025", "29-Oct-2025", "October 29, 2025", etc.
 
-                # Use vision with structured output
-                result = structured_llm.invoke([message])
-                return result
+If you cannot find a specific date field, set it to null. But try hard to find at least ONE date!""",
+                    },
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": f"data:image/jpeg;base64,{image_b64}"},
+                    },
+                ]
+            )
+
+            # Use vision with structured output
+            result = structured_llm.invoke([message])
+            return result
 
         except Exception as e:
             # If base64 parsing failed, return empty receipt
             # Don't fall through to text parsing with base64 data!
-            return ParsedReceipt(merchant=None, date=None, total=None, currency=None)
+            return ParsedReceipt(
+                merchant=None,
+                date=None,
+                payment_date=None,
+                end_date=None,
+                total=None,
+                currency=None,
+            )
 
     # Default: treat as plain text (only if not base64)
     prompt = f"""Extract receipt information from the following text:
@@ -999,6 +1074,7 @@ def generate_pdf(
     travel_data: dict = None,
     metadata: dict = None,
     output_path: str = "reiseregning.pdf",
+    thread_id: str = None,
 ) -> str:
     """
     Generate professional PDF expense report from markdown and data.
@@ -1097,7 +1173,44 @@ def generate_pdf(
     if metadata is None:
         metadata = {}
 
-    # Create PDF document
+    # Create PDF document with custom page template for logo
+    from pathlib import Path
+    from svglib.svglib import svg2rlg
+    from reportlab.platypus import PageTemplate, Frame
+
+    def add_logo_header(canvas, doc):
+        """Add logo to top right of every page"""
+        canvas.saveState()
+
+        # Use PNG version instead of SVG - much simpler and more reliable
+        logo_path = Path(__file__).parent.parent / "assets" / "agens-logo-dark.png"
+        if logo_path.exists():
+            try:
+                from reportlab.lib.utils import ImageReader
+
+                # Target size: 2cm width (slightly larger)
+                logo_width = 2 * cm
+                logo_height = 2 * cm  # Square
+
+                # Position at top right
+                x = A4[0] - 2 * cm - logo_width
+                y = A4[1] - 2 * cm - logo_height
+
+                # Draw image - simple and reliable
+                canvas.drawImage(
+                    str(logo_path),
+                    x, y,
+                    width=logo_width,
+                    height=logo_height,
+                    preserveAspectRatio=True,
+                    mask='auto'
+                )
+
+            except Exception as e:
+                import logging
+                logging.warning(f"Failed to render logo: {e}")
+        canvas.restoreState()
+
     doc = SimpleDocTemplate(
         output_path,
         pagesize=A4,
@@ -1106,6 +1219,18 @@ def generate_pdf(
         topMargin=2 * cm,
         bottomMargin=2 * cm,
     )
+
+    # Add custom page template with logo
+    frame = Frame(
+        doc.leftMargin,
+        doc.bottomMargin,
+        doc.width,
+        doc.height,
+        id='normal'
+    )
+    template = PageTemplate(id='withLogo', frames=[frame], onPage=add_logo_header)
+    doc.addPageTemplates([template])
+
     story = []
 
     # Styles
@@ -1167,6 +1292,40 @@ def generate_pdf(
         transport = "Ikke spesifisert"
 
     story.append(Paragraph(f"<b>Transport:</b> {transport}", normal_style))
+
+    # Mileage allowance section (if car was used)
+    if travel_data.get("drove_car") and travel_data.get("km"):
+        story.append(Spacer(1, 0.3 * cm))
+
+        # Route
+        route = travel_data.get("route", "")
+        if route:
+            story.append(Paragraph(f"<b>Rute:</b> {route}", normal_style))
+
+        # Kilometers
+        km = travel_data.get("km", 0)
+        story.append(Paragraph(f"<b>Kilometer:</b> {km} km", normal_style))
+
+        # Mileage rate and allowance
+        km_rate = travel_data.get("km_rate", 4.7)
+        km_allowance = travel_data.get("km_allowance", km * km_rate)
+        story.append(
+            Paragraph(
+                f"<b>Kjøregodtgjørelse:</b> {km_allowance:.2f} NOK (@ {km_rate} kr/km)",
+                normal_style,
+            )
+        )
+
+        # Toll amount if applicable
+        toll_amount = travel_data.get("toll_amount", 0)
+        if toll_amount > 0:
+            story.append(
+                Paragraph(
+                    f"<b>Bompenger:</b> {toll_amount:.2f} NOK",
+                    normal_style,
+                )
+            )
+
     story.append(Spacer(1, 0.5 * cm))
 
     # Expenses table
@@ -1189,7 +1348,7 @@ def generate_pdf(
             if currency == "NOK":
                 amount_display = f"{amount:.2f} NOK"
                 amount_nok = amount
-                nok_display = "-"  # No conversion needed
+                nok_display = ""  # Don't show NOK conversion when already in NOK
             elif "converted_amount" in receipt and "rate" in receipt:
                 amount_nok = receipt["converted_amount"]
                 rate = receipt["rate"]
@@ -1223,6 +1382,16 @@ def generate_pdf(
 
     story.append(Spacer(1, 0.5 * cm))
 
+    # Add mileage allowance and toll to total
+    km_allowance = 0
+    toll_amount = 0
+    if travel_data.get("drove_car") and travel_data.get("km"):
+        km = travel_data.get("km", 0)
+        km_rate = travel_data.get("km_rate", 4.7)
+        km_allowance = travel_data.get("km_allowance", km * km_rate)
+        toll_amount = travel_data.get("toll_amount", 0)
+        total_nok += km_allowance + toll_amount
+
     # Total
     story.append(Paragraph("Totalt til utbetaling", heading_style))
     story.append(
@@ -1246,8 +1415,125 @@ def generate_pdf(
         )
     )
 
+    # Add attachments (receipt images/PDFs) if thread_id is provided
+    temp_files_to_cleanup = []  # Track temp files for cleanup after PDF is built
+
+    if thread_id and receipts:
+        from reportlab.platypus import PageBreak, Image
+        from pathlib import Path
+        import os
+
+        uploads_dir = Path("files") / thread_id / "uploads"
+
+        if uploads_dir.exists():
+            # Get list of uploaded files
+            uploaded_files = sorted(uploads_dir.glob("*"))
+
+            for idx, receipt in enumerate(receipts, 1):
+                # Try to find matching file by checking if filename contains merchant or date
+                merchant = receipt.get("merchant", "Unknown")
+                date = receipt.get("date", "")
+
+                # Find the file - for now, just use order (assuming receipts match upload order)
+                if idx - 1 < len(uploaded_files):
+                    file_path = uploaded_files[idx - 1]
+
+                    # Add page break before each attachment
+                    story.append(PageBreak())
+
+                    # Attachment header
+                    story.append(Paragraph(f"Vedlegg {idx}: {merchant}", heading_style))
+                    story.append(Spacer(1, 0.3 * cm))
+
+                    # Receipt details
+                    story.append(Paragraph(f"<b>Dato:</b> {receipt.get('date', 'N/A')}", normal_style))
+                    story.append(Paragraph(f"<b>Beløp:</b> {receipt.get('total', 0):.2f} {receipt.get('currency', 'NOK')}", normal_style))
+                    if receipt.get("currency") != "NOK" and "converted_amount" in receipt:
+                        story.append(Paragraph(f"<b>Omregnet:</b> {receipt['converted_amount']:.2f} NOK (kurs: {receipt.get('rate', 'N/A')})", normal_style))
+                    story.append(Spacer(1, 0.5 * cm))
+
+                    # Add the image/PDF
+                    try:
+                        if file_path.suffix.lower() == '.pdf':
+                            # Convert PDF pages to images
+                            from pdf2image import convert_from_path
+                            images = convert_from_path(str(file_path), dpi=150)
+
+                            for page_num, img in enumerate(images, 1):
+                                if page_num > 1:
+                                    story.append(Spacer(1, 0.3 * cm))
+                                    story.append(Paragraph(f"<i>Side {page_num}</i>", normal_style))
+                                    story.append(Spacer(1, 0.2 * cm))
+
+                                # Save PIL image to temp file
+                                import tempfile
+                                with tempfile.NamedTemporaryFile(suffix='.jpg', delete=False) as tmp:
+                                    img.save(tmp.name, 'JPEG', quality=85)
+                                    tmp_path = tmp.name
+
+                                # Track temp file for cleanup AFTER PDF is built
+                                temp_files_to_cleanup.append(tmp_path)
+
+                                # Calculate size to fit on page
+                                max_width = doc.width
+                                max_height = doc.height - 5 * cm  # Leave room for header
+
+                                img_width, img_height = img.size
+                                aspect = img_height / img_width
+
+                                if img_width > max_width:
+                                    img_width = max_width
+                                    img_height = img_width * aspect
+
+                                if img_height > max_height:
+                                    img_height = max_height
+                                    img_width = img_height / aspect
+
+                                story.append(Image(tmp_path, width=img_width, height=img_height))
+
+                                # Page break between PDF pages
+                                if page_num < len(images):
+                                    story.append(PageBreak())
+                        else:
+                            # Handle image files (JPG, PNG, etc.)
+                            # Calculate size to fit on page
+                            max_width = doc.width
+                            max_height = doc.height - 5 * cm  # Leave room for header
+
+                            # Get image dimensions
+                            from PIL import Image as PILImage
+                            with PILImage.open(file_path) as img:
+                                img_width, img_height = img.size
+                                aspect = img_height / img_width
+
+                            # Scale to fit
+                            if img_width > max_width:
+                                img_width = max_width
+                                img_height = img_width * aspect
+
+                            if img_height > max_height:
+                                img_height = max_height
+                                img_width = img_height / aspect
+
+                            story.append(Image(str(file_path), width=img_width, height=img_height))
+
+                    except Exception as e:
+                        import logging
+                        logging.error(f"Failed to add attachment {file_path}: {e}")
+                        story.append(Paragraph(f"<i>Kunne ikke vise vedlegg: {e}</i>", normal_style))
+
     # Build PDF
     doc.build(story)
+
+    # Clean up temp files AFTER PDF is built
+    import os
+    for temp_file in temp_files_to_cleanup:
+        try:
+            if os.path.exists(temp_file):
+                os.unlink(temp_file)
+        except Exception as e:
+            import logging
+            logging.warning(f"Failed to cleanup temp file {temp_file}: {e}")
 
     return output_path
 
@@ -1302,6 +1588,8 @@ def export_json(
             ReceiptExport(
                 merchant=r.get("merchant", "Unknown"),
                 date=r.get("date", datetime.now().strftime("%Y-%m-%d")),
+                payment_date=r.get("payment_date"),
+                end_date=r.get("end_date"),
                 total=r.get("total", 0.0),
                 currency=r.get("currency", "NOK"),
                 converted_amount=r.get("converted_amount"),
@@ -1445,55 +1733,77 @@ def finalize_pdf_and_json(
     ONLY call this AFTER user has approved the markdown preview from generate_report_preview!
 
     Generates:
-    - PDF file (reiseregning.pdf)
-    - JSON file (reiseregning.json)
+    - PDF file (reiseregning.pdf) - saved in thread-specific folder
+    - JSON file (reiseregning.json) - saved in thread-specific folder
 
     Args:
         receipts: List of validated receipts with converted amounts
         travel_data: Complete travel information (purpose, destination, transport, etc.)
-        metadata: User metadata (navn)
+        metadata: User metadata (navn, thread_id)
 
     Returns:
         Dict with:
         - status: "success"
-        - pdf_path: Path to generated PDF
-        - json_path: Path to generated JSON
+        - pdf_url: Download URL for PDF
+        - json_url: Download URL for JSON
         - report_md: The markdown report (for reference)
 
     Example:
         finalize_pdf_and_json(receipts, travel_data, metadata)
         → {
             "status": "success",
-            "pdf_path": "reiseregning.pdf",
-            "json_path": "reiseregning.json",
+            "pdf_url": "/files/abc123/outputs/reiseregning.pdf",
+            "json_url": "/files/abc123/outputs/reiseregning.json",
             "report_md": "# Reiseregning..."
           }
     """
+    import os
+    from pathlib import Path
+
+    # Get thread_id from metadata (fallback to "default" if not provided)
+    thread_id = metadata.get("thread_id", "default")
+
+    # Create output directory structure: files/{thread_id}/outputs/
+    output_dir = Path("files") / thread_id / "outputs"
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    # Define output paths
+    pdf_filename = "reiseregning.pdf"
+    json_filename = "reiseregning.json"
+    pdf_path = str(output_dir / pdf_filename)
+    json_path = str(output_dir / json_filename)
+
     # Generate markdown (same as preview, but this is the final version)
     report_md = generate_report.invoke(
         {"receipts": receipts, "travel_data": travel_data, "metadata": metadata}
     )
 
-    # Generate PDF
-    pdf_path = generate_pdf.invoke(
+    # Generate PDF with custom output path
+    generate_pdf.invoke(
         {
             "report_markdown": report_md,
             "receipts": receipts,
             "travel_data": travel_data,
             "metadata": metadata,
+            "output_path": pdf_path,
+            "thread_id": thread_id,
         }
     )
 
-    # Generate JSON
-    json_path = export_json.invoke(
-        {"receipts": receipts, "travel_data": travel_data, "metadata": metadata}
+    # Generate JSON with custom output path
+    export_json.invoke(
+        {"receipts": receipts, "travel_data": travel_data, "metadata": metadata, "output_path": json_path}
     )
+
+    # Return download URLs instead of file paths
+    pdf_url = f"/files/{thread_id}/outputs/{pdf_filename}"
+    json_url = f"/files/{thread_id}/outputs/{json_filename}"
 
     return {
         "status": "success",
         "report_md": report_md,
-        "pdf_path": pdf_path,
-        "json_path": json_path,
+        "pdf_url": pdf_url,
+        "json_url": json_url,
     }
 
 

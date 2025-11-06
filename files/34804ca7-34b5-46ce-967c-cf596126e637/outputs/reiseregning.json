@@ -1,0 +1,36 @@
+{
+  "metadata": {
+    "generated_at": "2025-11-06T13:03:00.831032",
+    "generated_by": "Reiseregning Agent",
+    "version": "1.0",
+    "employee": {
+      "navn": "Arild Langtind"
+    }
+  },
+  "travel": {
+    "purpose": "Kundebesøk",
+    "destination": "Norsk Tipping",
+    "drove_car": false
+  },
+  "receipts": [
+    {
+      "merchant": "Taxi 00550",
+      "date": "2025-11-03",
+      "total": 140.0,
+      "currency": "NOK"
+    },
+    {
+      "merchant": "Taxi",
+      "date": "2025-11-03",
+      "total": 169.0,
+      "currency": "NOK"
+    }
+  ],
+  "summary": {
+    "total_receipts": 2,
+    "total_amount_nok": 309.0,
+    "currencies_used": [
+      "NOK"
+    ]
+  }
+}

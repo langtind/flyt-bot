@@ -23,6 +23,8 @@ dependencies = [
     "reportlab>=4.4.4",
     "questionary>=2.1.1",
     "langgraph-cli[inmem]>=0.4.7",
+    "svglib>=1.6.0",
+    "pdf2image>=1.17.0",
 ]
 
 [project.optional-dependencies]
