@@ -25,7 +25,7 @@ class ThreadLogger:
     @staticmethod
     def _get_log_path(thread_id: str) -> Path:
         """Get path to thread log file"""
-        log_dir = Path("files") / thread_id
+        log_dir = Path("../files") / thread_id
         log_dir.mkdir(parents=True, exist_ok=True)
         return log_dir / "thread.jsonl"
 

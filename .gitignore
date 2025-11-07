@@ -36,3 +36,13 @@ htmlcov/
 
 # OS
 .DS_Store
+
+# Frontend (Node.js)
+node_modules/
+frontend/dist/
+frontend/.vite/
+*.tsbuildinfo
+
+# Runtime data (shared between backend and frontend)
+files/
+checkpoints.db-*

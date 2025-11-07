@@ -50,7 +50,7 @@ async def lifespan(app: FastAPI):
     """Initialize and cleanup async resources"""
     # Startup: Initialize AsyncSqliteSaver
     logger.info("🚀 Initializing AsyncSqliteSaver checkpointer...")
-    async with AsyncSqliteSaver.from_conn_string("checkpoints.db") as checkpointer:
+    async with AsyncSqliteSaver.from_conn_string("../checkpoints.db") as checkpointer:
         # Setup database tables (only needed first time)
         await checkpointer.setup()
         logger.info("✅ Checkpointer initialized and tables created")
@@ -92,7 +92,7 @@ async def streaming_demo():
 
     Navigate to: http://localhost:8000/demo
     """
-    html_path = Path(__file__).parent.parent / "test_streaming.html"
+    html_path = Path(__file__).parent.parent.parent / "test_streaming.html"
 
     if not html_path.exists():
         raise HTTPException(
@@ -137,7 +137,7 @@ async def download_file(thread_id: str, filename: str):
         )
 
     # Construct safe file path
-    file_path = Path("files") / thread_id / "outputs" / filename
+    file_path = Path("../files") / thread_id / "outputs" / filename
 
     # Check if file exists
     if not file_path.exists():
@@ -657,7 +657,7 @@ async def stream_run(request: Request, debug: bool = False):
         logger.info(f"📎 Processing {len(uploaded_files)} uploaded files")
 
         # Create uploads directory for this thread
-        uploads_dir = Path("files") / thread_id / "uploads"
+        uploads_dir = Path("../files") / thread_id / "uploads"
         uploads_dir.mkdir(parents=True, exist_ok=True)
 
         for file in uploaded_files:

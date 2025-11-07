@@ -1423,7 +1423,7 @@ def generate_pdf(
         from pathlib import Path
         import os
 
-        uploads_dir = Path("files") / thread_id / "uploads"
+        uploads_dir = Path("../files") / thread_id / "uploads"
 
         if uploads_dir.exists():
             # Get list of uploaded files
@@ -1764,7 +1764,7 @@ def finalize_pdf_and_json(
     thread_id = metadata.get("thread_id", "default")
 
     # Create output directory structure: files/{thread_id}/outputs/
-    output_dir = Path("files") / thread_id / "outputs"
+    output_dir = Path("../files") / thread_id / "outputs"
     output_dir.mkdir(parents=True, exist_ok=True)
 
     # Define output paths
