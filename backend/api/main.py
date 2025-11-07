@@ -92,12 +92,12 @@ async def streaming_demo():
 
     Navigate to: http://localhost:8000/demo
     """
-    html_path = Path(__file__).parent.parent.parent / "test_streaming.html"
+    html_path = Path(__file__).parent.parent.parent / "frontend" / "reference" / "test_streaming.html"
 
     if not html_path.exists():
         raise HTTPException(
             status_code=404,
-            detail="Demo HTML file not found. Make sure test_streaming.html exists in the project root.",
+            detail="Demo HTML file not found. Make sure test_streaming.html exists in frontend/reference/.",
         )
 
     return FileResponse(html_path)
