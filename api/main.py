@@ -716,6 +716,12 @@ async def stream_run(request: Request, debug: bool = False):
     # Add thread_id to message so agent can use it for file operations
     thread_metadata = f"[system: thread_id={thread_id}]"
 
+    # Add navn to context if this is a new conversation (not a continuation)
+    # For continuations, the agent already knows the name from previous messages
+    navn_context = ""
+    if not is_continuation and user_navn:
+        navn_context = f"Mitt navn er {user_navn}. "
+
     if parsed_receipts:
         logger.info("🔨 Found %s parsed receipts", len(parsed_receipts))
         receipts_summary = "\n".join(
@@ -735,11 +741,11 @@ async def stream_run(request: Request, debug: bool = False):
             ]
         )
         initial_message = (
-            f"{thread_metadata}\n{message_text}\n\n[Opplastede kvitteringer:\n{receipts_summary}]"
+            f"{thread_metadata}\n{navn_context}{message_text}\n\n[Opplastede kvitteringer:\n{receipts_summary}]"
         )
         logger.info("🔨 Initial message with receipts: %s", str(initial_message)[:200])
     else:
-        initial_message = f"{thread_metadata}\n{message_text}"
+        initial_message = f"{thread_metadata}\n{navn_context}{message_text}"
         logger.info("🔨 Initial message (no receipts): %s", str(initial_message)[:200])
 
     # Log user message

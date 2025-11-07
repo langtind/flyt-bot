@@ -1,0 +1,36 @@
+{
+  "metadata": {
+    "generated_at": "2025-11-07T16:16:44.748014",
+    "generated_by": "Reiseregning Agent",
+    "version": "1.0",
+    "employee": {
+      "navn": "Arild Langtind"
+    }
+  },
+  "travel": {
+    "purpose": "kundemøte",
+    "destination": "Hamar",
+    "drove_car": false
+  },
+  "receipts": [
+    {
+      "merchant": "Taxi 05-580",
+      "date": "2025-11-03",
+      "total": 140.0,
+      "currency": "NOK"
+    },
+    {
+      "merchant": "Taxi 03650",
+      "date": "2025-11-03",
+      "total": 169.0,
+      "currency": "NOK"
+    }
+  ],
+  "summary": {
+    "total_receipts": 2,
+    "total_amount_nok": 309.0,
+    "currencies_used": [
+      "NOK"
+    ]
+  }
+}

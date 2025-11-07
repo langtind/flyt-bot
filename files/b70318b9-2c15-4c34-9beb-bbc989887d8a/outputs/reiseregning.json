@@ -1,0 +1,56 @@
+{
+  "metadata": {
+    "generated_at": "2025-11-07T12:06:53.996282",
+    "generated_by": "Reiseregning Agent",
+    "version": "1.0",
+    "employee": {
+      "navn": "Arild Langtind"
+    }
+  },
+  "travel": {
+    "purpose": "konferanse",
+    "destination": "San Francisco",
+    "drove_car": false
+  },
+  "receipts": [
+    {
+      "merchant": "GitHub Universe",
+      "date": "2025-09-08",
+      "total": 1099.0,
+      "currency": "USD",
+      "converted_amount": 10975.49,
+      "rate": 9.9868
+    },
+    {
+      "merchant": "Deutsche Lufthansa AG",
+      "date": "2025-09-10",
+      "total": 6473.0,
+      "currency": "NOK"
+    },
+    {
+      "merchant": "Department of Homeland Security",
+      "date": "2025-09-11",
+      "total": 21.0,
+      "currency": "USD",
+      "converted_amount": 208.69,
+      "rate": 9.9375
+    },
+    {
+      "merchant": "Wharf Inn",
+      "date": "2025-10-12",
+      "total": 507.84,
+      "currency": "USD",
+      "converted_amount": 5126.49,
+      "rate": 10.0947,
+      "notes": "4 netter dekkes av arbeidsgiver"
+    }
+  ],
+  "summary": {
+    "total_receipts": 4,
+    "total_amount_nok": 22783.67,
+    "currencies_used": [
+      "NOK",
+      "USD"
+    ]
+  }
+}

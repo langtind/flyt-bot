@@ -30,7 +30,12 @@
       "Bash(cloudflared tunnel:*)",
       "Bash(sudo kill:*)",
       "Bash(dig:*)",
-      "Bash(open:*)"
+      "Bash(open:*)",
+      "WebFetch(domain:lobehub.com)",
+      "Bash(uvx:*)",
+      "mcp__langgraph-docs__list_doc_sources",
+      "mcp__langgraph-docs__fetch_docs",
+      "Bash(cat:*)"
     ],
     "deny": [],
     "ask": []

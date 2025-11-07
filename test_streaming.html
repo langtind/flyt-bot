@@ -60,6 +60,47 @@
         font-weight: 700;
       }
 
+      .header-left {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+
+      .name-input-header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 12px;
+        background: #f5f5f7;
+        border-radius: 8px;
+        border: 1px solid #e0e0e0;
+      }
+
+      .name-input-header label {
+        font-size: 13px;
+        color: #666;
+        font-weight: 500;
+      }
+
+      .name-input-header input {
+        padding: 6px 10px;
+        border: 1px solid #d0d0d0;
+        border-radius: 6px;
+        font-size: 14px;
+        font-family: inherit;
+        width: 150px;
+        transition: border-color 0.2s;
+      }
+
+      .name-input-header input:focus {
+        outline: none;
+        border-color: #667eea;
+      }
+
+      .name-input-header input::placeholder {
+        color: #999;
+      }
+
       .new-conversation-btn {
         margin-left: 12px;
         padding: 6px 12px;
@@ -642,7 +683,18 @@
   <body>
     <div class="chat-container">
       <div class="chat-header">
-        <h1>r<span class="ai">AI</span>seregning</h1>
+        <div class="header-left">
+          <h1>r<span class="ai">AI</span>seregning</h1>
+          <div class="name-input-header">
+            <label for="navnInput">Navn:</label>
+            <input
+              type="text"
+              id="navnInput"
+              placeholder="Ditt navn"
+              oninput="saveNavnToLocalStorage()"
+            />
+          </div>
+        </div>
         <div class="stats">
           <div class="stat"><strong id="tokenCount">0</strong> tokens</div>
           <div class="stat"><strong id="eventCount">0</strong> events</div>
@@ -775,6 +827,30 @@
       let hasActiveInterrupt = false; // Track if we're in an interrupt state
       let attachedFiles = []; // Store attached files
 
+      // Load and save navn (name) from localStorage
+      function loadNavnFromLocalStorage() {
+        const savedNavn = localStorage.getItem("reiseregning_navn");
+        const navnInput = document.getElementById("navnInput");
+        if (savedNavn && navnInput) {
+          navnInput.value = savedNavn;
+        }
+      }
+
+      function saveNavnToLocalStorage() {
+        const navnInput = document.getElementById("navnInput");
+        if (navnInput) {
+          localStorage.setItem("reiseregning_navn", navnInput.value);
+        }
+      }
+
+      function getNavnFromInput() {
+        const navnInput = document.getElementById("navnInput");
+        return navnInput?.value.trim() || "Bruker";
+      }
+
+      // Load navn from localStorage on page load
+      loadNavnFromLocalStorage();
+
       // Show notification if we're resuming an existing conversation
       if (threadId) {
         console.log("🔄 Resuming conversation with thread:", threadId);
@@ -796,7 +872,7 @@
             const parsed = JSON.parse(trimmedContent);
             // If it has tool-like keys, filter it out
             // Report generation tools:
-            if (parsed.status || parsed.report_md || parsed.feedback || parsed.pdf_path || parsed.json_path) {
+            if (parsed.status || parsed.report_md || parsed.feedback || parsed.pdf_path || parsed.json_path || parsed.pdf_url || parsed.json_url) {
               return true;
             }
             // Travel extraction tool:
@@ -1426,8 +1502,8 @@
       async function sendMessage() {
         const input = document.getElementById("chatInput");
         const sendBtn = document.getElementById("sendBtn");
-        // Use a default name - agent will ask for it in conversation if needed
-        const navn = "Bruker";
+        // Get navn from input field (saved in localStorage)
+        const navn = getNavnFromInput();
         const message = input.value.trim();
 
         // Allow sending if we have either message text OR file attachments
@@ -1717,6 +1793,13 @@
 
           if (currentStreamingMessage) {
             currentStreamingMessage.classList.remove("streaming");
+
+            // Final check: if the accumulated text is JSON that should be filtered, replace with friendly message
+            if (shouldFilterJSON(accumulatedText)) {
+              console.log("🔧 Filtering JSON from final message (debug mode OFF)");
+              // Replace the JSON with a friendly completion message
+              updateMessageContent(currentStreamingMessage, "✅ Ferdig!");
+            }
           }
 
           // Clear interrupt flag after successful completion and show chat input again
@@ -1789,7 +1872,7 @@
             "Start ny samtale? Dette vil slette gjeldende samtale fra visningen."
           )
         ) {
-          // Clear localStorage
+          // Clear localStorage (but keep the navn)
           localStorage.removeItem("reiseregning_thread_id");
 
           // Reset state

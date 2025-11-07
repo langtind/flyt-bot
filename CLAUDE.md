@@ -6,6 +6,18 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Travel expense report agent (reiseregning) built with LangGraph, FastAPI, and OpenAI GPT-4o. Supports Norwegian tax requirements (Skatteetaten), multi-currency conversion, and human-in-the-loop (HIL) interactions for missing information.
 
+## MCP Server Usage
+
+**LangChain/LangGraph Documentation Access:**
+
+For ANY question about LangChain or LangGraph, use the `langgraph-docs` MCP server:
+1. Call `list_doc_sources` to see available documentation sources
+2. Call `fetch_docs` with your query to search the documentation
+3. Reflect on the URLs returned in the llms.txt files
+4. Call `fetch_docs` on specific relevant URLs for detailed information
+
+This ensures you have access to the latest LangChain and LangGraph documentation when working with the agent code.
+
 ## Common Commands
 
 ### Development Setup
