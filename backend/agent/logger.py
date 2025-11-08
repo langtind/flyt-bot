@@ -262,3 +262,32 @@ class ThreadLogger:
             data["total_amount"] = total_amount
 
         ThreadLogger._write_event(thread_id, "report_generated", data)
+
+    @staticmethod
+    def log_frontend_event(
+        thread_id: str,
+        level: str,
+        message: str,
+        data: Optional[dict[str, Any]] = None,
+        timestamp: Optional[str] = None,
+    ) -> None:
+        """Log an event from the frontend (browser console)
+
+        Args:
+            thread_id: Thread ID
+            level: Log level (log, info, warn, error, debug)
+            message: Log message
+            data: Optional additional data
+            timestamp: Optional frontend timestamp (ISO format)
+        """
+        event_data = {
+            "level": level,
+            "message": message,
+            "source": "frontend",
+        }
+        if data:
+            event_data["data"] = data
+        if timestamp:
+            event_data["frontend_timestamp"] = timestamp
+
+        ThreadLogger._write_event(thread_id, "frontend_log", event_data)

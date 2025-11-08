@@ -4,7 +4,8 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { Copy, ThumbsUp } from "lucide-react";
 import type { ComponentPropsWithoutRef } from "react";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { setThreadId } from "@/lib/logger";
 import {
 	ChatInput,
 	ChatInputEditor,
@@ -57,6 +58,7 @@ export function ChatContent({
 	// File upload state
 	const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
 	const [isDragging, setIsDragging] = useState(false);
+	const filesToSendRef = useRef<File[]>([]);
 
 	// Generate or retrieve thread_id (could be from URL params or localStorage)
 	const [threadId, setThreadId] = useState(() => {
@@ -72,9 +74,9 @@ export function ChatContent({
 		transport: new DefaultChatTransport({
 			api: "/api/ai/chat",
 			fetch: async (url: string, options: any) => {
-				// If we have attached files, use FormData
-				if (attachedFiles.length > 0) {
-					console.log("📎 Sending with files:", attachedFiles.length);
+				// If we have files to send, use FormData
+				if (filesToSendRef.current.length > 0) {
+					console.log("📎 Sending with files:", filesToSendRef.current.length);
 					const formData = new FormData();
 
 					// Parse the body from options
@@ -91,10 +93,13 @@ export function ChatContent({
 					}
 
 					// Append all files
-					attachedFiles.forEach((file) => {
+					filesToSendRef.current.forEach((file) => {
 						formData.append("files", file);
 						console.log("📎 Appending file:", file.name);
 					});
+
+					// Clear the ref after sending
+					filesToSendRef.current = [];
 
 					// Call backend with FormData - use relative path for Vite proxy
 					return fetch("/api/ai/chat", {
@@ -157,6 +162,12 @@ export function ChatContent({
 			onThreadIdChange(threadId);
 		}
 	}, [threadId, onThreadIdChange]);
+
+	// Update logger with current thread ID
+	useEffect(() => {
+		setThreadId(threadId);
+		console.log("🔗 Thread ID set for logging:", threadId);
+	}, [threadId]);
 
 	// Reset thread function - clears conversation and starts fresh
 	const resetThread = useCallback(() => {
@@ -265,12 +276,15 @@ export function ChatContent({
 			console.log("📤 Sending message:", parsedValue.content);
 			console.log("📎 Attached files:", attachedFiles.length);
 
+			// Store files in ref for fetch to access
+			filesToSendRef.current = [...attachedFiles];
+
 			// Build message parts: text + files
 			const parts: any[] = [
 				{ type: "text", text: parsedValue.content },
 			];
 
-			// Add file parts
+			// Add file parts for display in chat
 			attachedFiles.forEach((file) => {
 				parts.push({
 					type: "file",
@@ -383,6 +397,13 @@ export function ChatContent({
 												text: string;
 												index: number;
 											}> = [];
+											const fileParts: Array<{
+												name: string;
+												size: number;
+												mimeType: string;
+												url: string;
+												index: number;
+											}> = [];
 											const toolPartsOrder: string[] = [];
 
 											// First pass: collect and group parts
@@ -390,6 +411,14 @@ export function ChatContent({
 												if (part.type === "text") {
 													textParts.push({
 														text: part.text,
+														index,
+													});
+												} else if (part.type === "file") {
+													fileParts.push({
+														name: (part as any).name,
+														size: (part as any).size,
+														mimeType: (part as any).mimeType,
+														url: (part as any).url,
 														index,
 													});
 												} else if (
@@ -444,6 +473,57 @@ export function ChatContent({
 
 											// Second pass: render in order
 											const elements: React.ReactNode[] = [];
+
+											// Render file parts (ChatGPT style)
+											if (fileParts.length > 0) {
+												elements.push(
+													<div
+														key={`${message.id}-files`}
+														className="flex flex-wrap gap-2 mb-3"
+													>
+														{fileParts.map(
+															({ name, size, mimeType, url, index }) => (
+																<div
+																	key={`${message.id}-file-${index}`}
+																	className="flex items-center gap-2 pl-3 pr-2 py-2 bg-secondary rounded-lg border border-border max-w-xs"
+																>
+																	<div className="flex items-center gap-2 flex-1 min-w-0">
+																		{mimeType.startsWith(
+																			"image/",
+																		) ? (
+																			<div className="w-8 h-8 rounded overflow-hidden flex-shrink-0">
+																				<img
+																					src={url}
+																					alt={name}
+																					className="w-full h-full object-cover"
+																				/>
+																			</div>
+																		) : (
+																			<div className="w-8 h-8 flex items-center justify-center flex-shrink-0 text-lg">
+																				📄
+																			</div>
+																		)}
+																		<div className="flex flex-col min-w-0">
+																			<span className="text-sm font-medium truncate">
+																				{name.length > 30
+																					? name.substring(0, 30) +
+																						"..."
+																					: name}
+																			</span>
+																			<span className="text-xs text-muted-foreground">
+																				{mimeType
+																					.split("/")[1]
+																					?.toUpperCase() ||
+																					"FILE"}
+																			</span>
+																		</div>
+																	</div>
+																</div>
+															),
+														)}
+													</div>,
+												);
+											}
 
 											// Render text parts
 											textParts.forEach(({ text, index }) => {

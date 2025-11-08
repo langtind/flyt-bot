@@ -160,6 +160,55 @@ async def download_file(thread_id: str, filename: str):
     )
 
 
+@app.post("/api/log/frontend")
+async def log_frontend_event(request: Request):
+    """
+    Receive frontend console logs and save to thread log.
+
+    This allows debugging by capturing all browser console output
+    in the thread's JSONL log file.
+
+    Request body:
+    {
+        "thread_id": "thread_123",
+        "level": "log" | "info" | "warn" | "error" | "debug",
+        "message": "Log message",
+        "data": {...},  // Optional additional data
+        "timestamp": "2025-01-01T12:00:00.000Z"  // Optional frontend timestamp
+    }
+    """
+    try:
+        body = await request.json()
+        thread_id = body.get("thread_id")
+        level = body.get("level", "log")
+        message = body.get("message", "")
+        data = body.get("data")
+        timestamp = body.get("timestamp")
+
+        if not thread_id:
+            return JSONResponse(
+                status_code=400,
+                content={"error": "thread_id is required"}
+            )
+
+        # Log to thread JSONL file
+        ThreadLogger.log_frontend_event(
+            thread_id=thread_id,
+            level=level,
+            message=message,
+            data=data,
+            timestamp=timestamp,
+        )
+
+        return JSONResponse(content={"status": "logged"})
+    except Exception as e:
+        logger.error(f"Failed to log frontend event: {e}")
+        return JSONResponse(
+            status_code=500,
+            content={"error": str(e)}
+        )
+
+
 @app.post("/upload", response_model=CreateRunResponse)
 async def upload_receipt(
     receipts: list[FastAPIUploadFile] = File(...), navn: str = Form(...)
