@@ -573,7 +573,8 @@ async def stream_run(request: Request, debug: bool = False):
     - node_start: When a node begins execution
     - node_end: When a node completes
     - token: LLM tokens as they're generated
-    - tool_call: When a tool is invoked
+    - tool-call-start: When a tool invocation begins
+    - tool-call-end: When a tool invocation completes
     - interrupt: When agent pauses for user input
     - error: If an error occurs
     - done: Final completion event
@@ -869,6 +870,9 @@ async def stream_run(request: Request, debug: bool = False):
             # Track accumulated assistant response for logging
             accumulated_response = ""
 
+            # Track active tool calls for completion detection
+            active_tool_calls = {}  # {tool_call_id: {name, args, start_time}}
+
             logger.info("🚀 Step 2: Starting agent.astream() [debug=%s]", debug)
             async for chunk in agent.astream(  # type: ignore
                 input_data,  # type: ignore
@@ -884,6 +888,74 @@ async def stream_run(request: Request, debug: bool = False):
                 if stream_mode == "messages":
                     # LLM tokens - stream these in real-time
                     message_chunk, metadata = data
+
+                    # TOOL CALL DETECTION: Emit tool-call-start events
+                    if hasattr(message_chunk, "tool_calls") and message_chunk.tool_calls:  # type: ignore
+                        for tool_call in message_chunk.tool_calls:  # type: ignore
+                            tool_call_id = tool_call.get("id")
+                            tool_name = tool_call.get("name", "")
+
+                            # Validate: Skip if tool_call_id or tool_name is missing/invalid
+                            if not tool_call_id or tool_call_id == "None" or not tool_name:
+                                logger.warning(f"⚠️ Skipping invalid tool call: id={tool_call_id}, name={tool_name}, tool_call={tool_call}")
+                                continue
+
+                            # Skip if we've already emitted start event for this tool_call_id
+                            # (LangGraph sends multiple chunks for the same tool call)
+                            if tool_call_id in active_tool_calls:
+                                continue
+
+                            tool_args = tool_call.get("args", {})
+
+                            logger.info(f"🔧 Tool call started: {tool_name} (id={tool_call_id})")
+
+                            # Store for completion tracking
+                            active_tool_calls[tool_call_id] = {
+                                "name": tool_name,
+                                "args": tool_args,
+                                "start_time": asyncio.get_event_loop().time()
+                            }
+
+                            # Emit tool-call-start event
+                            tool_start_event = {
+                                "tool_call_id": tool_call_id,
+                                "tool_name": tool_name,
+                                "args": tool_args,
+                            }
+                            yield "event: tool-call-start\n"
+                            yield "data: " + json.dumps(tool_start_event) + "\n\n"
+
+                    # TOOL RESULT DETECTION: Emit tool-call-end events
+                    if hasattr(message_chunk, "tool_call_id"):  # type: ignore
+                        tool_call_id = message_chunk.tool_call_id  # type: ignore
+                        tool_result = message_chunk.content  # type: ignore
+
+                        # Get tool info from tracking
+                        tool_info = active_tool_calls.pop(tool_call_id, {})
+                        tool_name = tool_info.get("name", "unknown_tool")
+                        start_time = tool_info.get("start_time", 0)
+                        duration_ms = int((asyncio.get_event_loop().time() - start_time) * 1000)
+
+                        logger.info(f"✅ Tool call completed: {tool_name} (id={tool_call_id}, {duration_ms}ms)")
+
+                        # Log to thread logger
+                        ThreadLogger.log_tool_call(
+                            thread_id=thread_id,
+                            tool_name=tool_name,
+                            args=tool_info.get("args", {}),
+                            result=tool_result,
+                            duration_ms=duration_ms
+                        )
+
+                        # Emit tool-call-end event
+                        tool_end_event = {
+                            "tool_call_id": tool_call_id,
+                            "tool_name": tool_name,
+                            "result": tool_result,
+                            "duration_ms": duration_ms,
+                        }
+                        yield "event: tool-call-end\n"
+                        yield "data: " + json.dumps(tool_end_event) + "\n\n"
 
                     # Only stream AIMessage content, skip ToolMessage unless debug=True
                     if hasattr(message_chunk, "content") and message_chunk.content:
@@ -1224,6 +1296,319 @@ async def stream_answer(thread_id: str, body: StreamAnswerRequest):
 
     return StreamingResponse(
         event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+# ============================================================================
+# VERCEL AI SDK ADAPTER ENDPOINT
+# ============================================================================
+
+
+@app.post("/api/ai/chat")
+async def vercel_ai_chat(request: Request):
+    """
+    Vercel AI SDK compatible chat endpoint.
+
+    Accepts Vercel AI SDK message format and streams responses
+    compatible with @ai-sdk/react useChat() hook.
+
+    This endpoint is an adapter that:
+    1. Accepts Vercel AI SDK request format (JSON or FormData with files)
+    2. Calls /runs/stream internally
+    3. Converts SSE events to Vercel AI SDK streaming protocol
+
+    Request format (from Vercel AI SDK):
+    {
+        "messages": [
+            {
+                "role": "user",
+                "parts": [{"type": "text", "text": "..."}]
+            }
+        ]
+    }
+
+    OR FormData with:
+    - message: text
+    - navn: user name
+    - thread_id: optional thread ID
+    - files: optional files
+
+    Response format (Vercel AI SDK Data Stream Protocol):
+    0:"text"
+    data: {"text":"..."}
+
+    0:"tool-{toolName}"
+    data: {"toolCallId":"...","state":"...","input/output":"..."}
+    """
+    content_type = request.headers.get("content-type", "")
+    files_to_forward = []
+
+    # Check if this is FormData (with files)
+    if "multipart/form-data" in content_type:
+        logger.info("📎 Received FormData request with files")
+        form = await request.form()
+        message_text = form.get("message", "")
+        user_name = form.get("navn", "User")
+        thread_id = form.get("thread_id")
+
+        # Extract files
+        files_to_forward = []
+        for key, value in form.multi_items():
+            if key == "files" and isinstance(value, UploadFile):
+                files_to_forward.append(value)
+                logger.info(f"📎 Received file: {value.filename}")
+
+        logger.info(f"📨 FormData request: message='{message_text[:50] if message_text else ''}...', files={len(files_to_forward)}, thread_id={thread_id}")
+    else:
+        # JSON request
+        body = await request.json()
+
+        # Extract messages from Vercel AI SDK format
+        messages = body.get("messages", [])
+
+        # Get thread_id from SDK's built-in id field
+        thread_id = body.get("id")
+
+        # Get user name from body (or use default)
+        user_name = body.get("user_name", "User")
+
+        logger.info(f"📨 Vercel AI SDK request: user_name={user_name}, thread_id={thread_id}")
+
+        # Extract last user message text
+        message_text = ""
+        if messages:
+            last_message = messages[-1]
+            parts = last_message.get("parts", [])
+            for part in parts:
+                if part.get("type") == "text":
+                    message_text = part.get("text", "")
+                    break
+
+        logger.info(f"📨 Vercel AI SDK request: message='{message_text[:50] if message_text else ''}...', thread_id={thread_id}")
+
+    if not message_text:
+        raise HTTPException(
+            status_code=400,
+            detail="No message text found in request"
+        )
+
+    # Build request for /runs/stream
+    stream_request_data = {
+        "message": message_text,
+        "navn": user_name,
+        "thread_id": thread_id,
+    }
+
+    async def vercel_stream_adapter():
+        """
+        Convert SSE stream to Vercel AI SDK format.
+
+        Vercel AI SDK Data Stream Protocol format:
+        - Text: 0:"text"\ndata: {"text":"..."}\n\n
+        - Tool: 0:"tool-{name}"\ndata: {...}\n\n
+        """
+        # Capture thread_id from outer scope
+        captured_thread_id = thread_id
+
+        logger.info(f"🔄 Starting Vercel AI SDK stream adapter for thread_id={captured_thread_id}")
+
+        # Enable debug logging temporarily
+        import logging
+        logger.setLevel(logging.DEBUG)
+
+        # Create an async generator that produces SSE events
+        # We'll use an internal HTTP client to call /runs/stream
+        import httpx
+
+        async with httpx.AsyncClient() as client:
+            try:
+                # Prepare request - use FormData if we have files, JSON otherwise
+                if files_to_forward:
+                    logger.info(f"📎 Forwarding {len(files_to_forward)} files to /runs/stream")
+                    # Build FormData
+                    files_param = []
+                    for upload_file in files_to_forward:
+                        # Read file content
+                        content = await upload_file.read()
+                        # Reset file position for potential re-reading
+                        await upload_file.seek(0)
+                        files_param.append(
+                            ("files", (upload_file.filename, content, upload_file.content_type))
+                        )
+
+                    request_kwargs = {
+                        "data": stream_request_data,
+                        "files": files_param,
+                    }
+                else:
+                    request_kwargs = {
+                        "json": stream_request_data,
+                    }
+
+                async with client.stream(
+                    "POST",
+                    "http://localhost:8000/runs/stream",
+                    timeout=300.0,
+                    **request_kwargs
+                ) as response:
+                    # Track tool calls for state management
+                    tool_states = {}  # {tool_call_id: {name, state}}
+
+                    # Parse SSE stream: accumulate lines into events
+                    current_event = None
+                    current_data = None
+                    text_block_started = False
+                    text_block_id = "text-1"
+
+                    async for line in response.aiter_lines():
+                        text = line.strip()
+
+                        # Log every line we receive
+                        if text:
+                            logger.debug(f"📥 SSE line: {text[:200]}")
+
+                        if not text:
+                            # Empty line marks end of SSE event
+                            if current_event and current_data:
+                                logger.debug(f"🔍 Processing event: {current_event}, data: {current_data[:200] if len(current_data) > 200 else current_data}")
+                                # Process complete event
+                                try:
+                                    data = json.loads(current_data)
+                                except json.JSONDecodeError:
+                                    logger.warning(f"⚠️ Failed to parse SSE data: {current_data}")
+                                    current_event = None
+                                    current_data = None
+                                    continue
+
+                                # Convert to Vercel AI SDK format
+                                if current_event == "token":
+                                    # Skip tokens from tools node (these are tool outputs streamed as text)
+                                    # Tool outputs are sent separately via tool-output-available events
+                                    node = data.get("node", "")
+                                    if node == "tools":
+                                        logger.debug(f"⏭️ Skipping tool output token: '{data.get('content', '')[:50]}'")
+                                        current_event = None
+                                        current_data = None
+                                        continue
+
+                                    # Start text block if not already started
+                                    if not text_block_started:
+                                        logger.info(f"📝 Starting text block: {text_block_id}")
+                                        yield '0:"text-start"\n'
+                                        yield f'data: {json.dumps({"type": "text-start", "id": text_block_id})}\n\n'
+                                        text_block_started = True
+
+                                    # Text content - use text-delta format with 'delta' field
+                                    text_content = data.get("content", "")
+                                    logger.info(f"📤 Sending token: '{text_content}'")
+                                    yield '0:"text-delta"\n'
+                                    yield f'data: {json.dumps({"type": "text-delta", "id": text_block_id, "delta": text_content})}\n\n'
+
+                                elif current_event == "tool-call-start":
+                                    # Tool invocation started - use SDK protocol
+                                    tool_call_id = data.get("tool_call_id")
+                                    tool_name = data.get("tool_name")
+                                    logger.info(f"🔧 Tool started: {tool_name} (id={tool_call_id})")
+
+                                    # Track state
+                                    tool_states[tool_call_id] = {
+                                        "name": tool_name,
+                                        "state": "input-available",
+                                        "args": data.get("args", {})
+                                    }
+
+                                    # Send start-step for multi-step tool calls
+                                    yield '0:"start-step"\n'
+                                    yield f'data: {json.dumps({"type": "start-step"})}\n\n'
+
+                                    # Send tool-input-available
+                                    yield '0:"tool-input-available"\n'
+                                    yield f'data: {json.dumps({"type": "tool-input-available", "toolCallId": tool_call_id, "toolName": tool_name, "input": data.get("args", {})})}\n\n'
+
+                                elif current_event == "tool-call-end":
+                                    # Tool invocation completed
+                                    tool_call_id = data.get("tool_call_id")
+                                    tool_name = data.get("tool_name")
+                                    tool_result = data.get("result")
+                                    logger.info(f"✅ Tool completed: {tool_name} (id={tool_call_id})")
+
+                                    # Parse result if it's a JSON string
+                                    try:
+                                        if isinstance(tool_result, str):
+                                            parsed_result = json.loads(tool_result)
+                                        else:
+                                            parsed_result = tool_result
+                                    except (json.JSONDecodeError, TypeError):
+                                        # Not JSON, use as-is
+                                        parsed_result = tool_result
+
+                                    # Send tool-output-available
+                                    yield '0:"tool-output-available"\n'
+                                    yield f'data: {json.dumps({"type": "tool-output-available", "toolCallId": tool_call_id, "toolName": tool_name, "output": parsed_result})}\n\n'
+
+                                    # Send finish-step
+                                    yield '0:"finish-step"\n'
+                                    yield f'data: {json.dumps({"type": "finish-step"})}\n\n'
+
+                                elif current_event == "start":
+                                    # Track thread_id from start event
+                                    if "thread_id" in data:
+                                        captured_thread_id = data["thread_id"]
+                                        logger.info(f"🎬 Stream started: thread_id={captured_thread_id}")
+
+                                    # Send start event with messageId
+                                    import uuid
+                                    message_id = f"msg-{uuid.uuid4().hex[:8]}"
+                                    yield '0:"start"\n'
+                                    yield f'data: {json.dumps({"type": "start", "messageId": message_id})}\n\n'
+
+                                elif current_event == "done":
+                                    # End text block if started (but don't finish stream - more content may come)
+                                    if text_block_started:
+                                        yield '0:"text-end"\n'
+                                        yield f'data: {json.dumps({"type": "text-end", "id": text_block_id})}\n\n'
+                                        text_block_started = False
+                                        # Reset text block ID for next round
+                                        text_block_id = f"text-{uuid.uuid4().hex[:8]}"
+
+                                    # Don't send finish here - agent may continue after tools
+                                    logger.debug(f"📝 Intermediate done event (not finishing stream)")
+
+                                # Reset for next event
+                                current_event = None
+                                current_data = None
+                            continue
+
+                        # Parse SSE format: "event: {type}" or "data: {json}"
+                        if text.startswith("event: "):
+                            current_event = text[7:].strip()
+                        elif text.startswith("data: "):
+                            current_data = text[6:].strip()
+
+                    # Stream completed - send final finish event
+                    logger.info(f"🏁 Stream completed: thread_id={captured_thread_id}")
+
+                    # End any active text block
+                    if text_block_started:
+                        yield '0:"text-end"\n'
+                        yield f'data: {json.dumps({"type": "text-end", "id": text_block_id})}\n\n'
+
+                    # Send final finish event
+                    yield '0:"finish"\n'
+                    yield f'data: {json.dumps({"type": "finish"})}\n\n'
+
+            except Exception as e:
+                logger.error(f"❌ Error in Vercel stream adapter: {e}")
+                raise
+
+    return StreamingResponse(
+        vercel_stream_adapter(),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",

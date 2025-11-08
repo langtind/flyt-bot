@@ -41,7 +41,11 @@
       "Bash(find:*)",
       "Bash(timeout 10 uv run:*)",
       "Bash(make help:*)",
-      "Bash(make clean-backend:*)"
+      "Bash(make clean-backend:*)",
+      "WebFetch(domain:www.simple-ai.dev)",
+      "WebFetch(domain:sdk.vercel.ai)",
+      "WebFetch(domain:ai-sdk.dev)",
+      "WebFetch(domain:auth0.com)"
     ],
     "deny": [],
     "ask": []
