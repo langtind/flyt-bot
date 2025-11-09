@@ -60,6 +60,9 @@ export function ChatContent({
 	const [isDragging, setIsDragging] = useState(false);
 	const filesToSendRef = useRef<File[]>([]);
 
+	// Interrupt state
+	const [currentInterrupt, setCurrentInterrupt] = useState<any>(null);
+
 	// Generate or retrieve thread_id (could be from URL params or localStorage)
 	const [threadId, setThreadId] = useState(() => {
 		const stored = localStorage.getItem("expense_thread_id");
@@ -118,6 +121,13 @@ export function ChatContent({
 		onData: (dataPart) => {
 			console.log("📦 Received data part:", dataPart);
 
+			// Handle interrupt events
+			if (dataPart.type === "interrupt") {
+				console.log("⏸️ Interrupt received:", dataPart.data);
+				setCurrentInterrupt(dataPart.data);
+				return;
+			}
+
 			// Handle tool invocation events from Vercel AI SDK protocol
 			if (dataPart.type === "tool-input-available") {
 				console.log("🔧 Tool input:", dataPart);
@@ -167,6 +177,7 @@ export function ChatContent({
 	useEffect(() => {
 		setThreadId(threadId);
 		console.log("🔗 Thread ID set for logging:", threadId);
+		console.log("✅ Frontend logging initialized");
 	}, [threadId]);
 
 	// Reset thread function - clears conversation and starts fresh
@@ -185,8 +196,9 @@ export function ChatContent({
 		setThreadId(newId);
 		setJustReset(true);
 
-		// Clear attached files
+		// Clear attached files and interrupts
 		setAttachedFiles([]);
+		setCurrentInterrupt(null);
 
 		console.log("🔄 Thread reset:", newId);
 	}, [status, stop, setThreadId]);
@@ -300,8 +312,9 @@ export function ChatContent({
 				parts,
 			});
 
-			// Clear attached files after sending
+			// Clear attached files and interrupts after sending
 			setAttachedFiles([]);
+			setCurrentInterrupt(null);
 		},
 	});
 
@@ -545,6 +558,11 @@ export function ChatContent({
 													const toolName =
 														toolCall.type.slice(5);
 
+													// Skip ask_user - it's shown as interrupt dialog, not tool output
+													if (toolName === "ask_user") {
+														return;
+													}
+
 													// Aggregate all inputs, outputs, errors
 													let combinedInput:
 														| unknown
@@ -672,6 +690,70 @@ export function ChatContent({
 				<ChatMessageAreaScrollButton alignment="center" />
 			</ChatMessageArea>
 			<div className="px-2 py-4 max-w-2xl mx-auto w-full">
+				{/* Interrupt dialog */}
+				{currentInterrupt && (
+					<div className="mb-4 p-4 bg-blue-50 border border-blue-200 rounded-lg">
+						<h3 className="font-semibold text-blue-900 mb-2">
+							{currentInterrupt.question}
+						</h3>
+						{currentInterrupt.context && (
+							<p className="text-sm text-blue-700 mb-3">
+								{currentInterrupt.context}
+							</p>
+						)}
+						{currentInterrupt.clarifications &&
+							currentInterrupt.clarifications.length > 0 && (
+								<div className="space-y-2">
+									{currentInterrupt.clarifications.map((clarification: any) => (
+										<div key={clarification.id} className="bg-white p-2 rounded">
+											<label className="block text-sm font-medium mb-1">
+												{clarification.question}
+											</label>
+											{clarification.type === "freetext" && (
+												<input
+													type="text"
+													className="w-full px-3 py-2 border border-gray-300 rounded-md"
+													placeholder={clarification.placeholder || ""}
+												/>
+											)}
+											{clarification.type === "yes_no" && (
+												<div className="flex gap-2">
+													<button className="px-4 py-2 bg-blue-600 text-white rounded">
+														Ja
+													</button>
+													<button className="px-4 py-2 bg-gray-200 rounded">
+														Nei
+													</button>
+												</div>
+											)}
+											{clarification.type === "single_select" &&
+												clarification.options && (
+													<select className="w-full px-3 py-2 border border-gray-300 rounded-md">
+														<option value="">Velg...</option>
+														{clarification.options.map((opt: string) => (
+															<option key={opt} value={opt}>
+																{opt}
+															</option>
+														))}
+													</select>
+												)}
+										</div>
+									))}
+									<button
+										className="mt-3 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
+										onClick={() => {
+											// TODO: Submit answers
+											console.log("TODO: Submit interrupt answers");
+											setCurrentInterrupt(null);
+										}}
+									>
+										Send svar
+									</button>
+								</div>
+							)}
+					</div>
+				)}
+
 				{/* File chips - ChatGPT style */}
 				{attachedFiles.length > 0 && (
 					<div className="mb-2 flex flex-wrap gap-2">

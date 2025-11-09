@@ -980,7 +980,16 @@ async def stream_run(request: Request, debug: bool = False):
                         tool_result = message_chunk.content  # type: ignore
 
                         # Get tool info from tracking
-                        tool_info = active_tool_calls.pop(tool_call_id, {})
+                        tool_info = active_tool_calls.pop(tool_call_id, None)
+
+                        # Handle case where tool_call_id is not in active_tool_calls
+                        # This can happen with interrupt answers via Command(resume=...)
+                        if tool_info is None:
+                            logger.warning(f"⚠️ Tool result for unknown tool_call_id: {tool_call_id}")
+                            logger.debug(f"   This is normal for interrupt answers via Command(resume=...)")
+                            # Skip logging and emitting event for unknown tool calls
+                            continue
+
                         tool_name = tool_info.get("name", "unknown_tool")
                         start_time = tool_info.get("start_time", 0)
                         duration_ms = int((asyncio.get_event_loop().time() - start_time) * 1000)
@@ -1616,6 +1625,27 @@ async def vercel_ai_chat(request: Request):
                                     message_id = f"msg-{uuid.uuid4().hex[:8]}"
                                     yield '0:"start"\n'
                                     yield f'data: {json.dumps({"type": "start", "messageId": message_id})}\n\n'
+
+                                elif current_event == "interrupt":
+                                    # Agent is asking user for input - send custom interrupt event
+                                    logger.info(f"⏸️ Interrupt received: {data.get('question', '')[:100]}")
+
+                                    # End any active text block before interrupt
+                                    if text_block_started:
+                                        yield '0:"text-end"\n'
+                                        yield f'data: {json.dumps({"type": "text-end", "id": text_block_id})}\n\n'
+                                        text_block_started = False
+
+                                    # Send interrupt as custom event type
+                                    yield '0:"interrupt"\n'
+                                    yield f'data: {json.dumps({"type": "interrupt", "data": data})}\n\n'
+
+                                    # Send finish to end stream (user needs to respond)
+                                    yield '0:"finish"\n'
+                                    yield f'data: {json.dumps({"type": "finish", "finishReason": "interrupt"})}\n\n'
+
+                                    logger.info(f"⏸️ Stream finished due to interrupt")
+                                    return  # Exit generator - stream is done
 
                                 elif current_event == "done":
                                     # End text block if started (but don't finish stream - more content may come)

@@ -28,7 +28,12 @@ let flushTimer: NodeJS.Timeout | null = null;
  * Send logs to backend
  */
 async function flushLogs() {
-	if (logQueue.length === 0 || !currentThreadId) {
+	if (logQueue.length === 0) {
+		return;
+	}
+
+	if (!currentThreadId) {
+		originalConsole.warn("⚠️ Skipping flush - no thread ID set yet");
 		return;
 	}
 
@@ -38,7 +43,7 @@ async function flushLogs() {
 	try {
 		// Send each log individually to preserve order
 		for (const log of logsToSend) {
-			await fetch("/api/log/frontend", {
+			const response = await fetch("/api/log/frontend", {
 				method: "POST",
 				headers: {
 					"Content-Type": "application/json",
@@ -48,9 +53,18 @@ async function flushLogs() {
 					...log,
 				}),
 			});
+
+			if (!response.ok) {
+				originalConsole.error(
+					"❌ Failed to send log:",
+					response.status,
+					response.statusText,
+				);
+			}
 		}
 	} catch (error) {
-		// Silently fail - don't log errors about logging to avoid infinite loop
+		// Log to original console to avoid infinite loop
+		originalConsole.error("❌ Error sending logs to backend:", error);
 	}
 }
 
@@ -70,20 +84,20 @@ function queueLog(
 		timestamp: timestamp || new Date().toISOString(),
 	});
 
-	// Auto-flush if queue is large
-	if (logQueue.length >= 10) {
+	// Auto-flush if queue is large (reduce from 10 to 5 for faster sending)
+	if (logQueue.length >= 5) {
 		if (flushTimer) {
 			clearTimeout(flushTimer);
 			flushTimer = null;
 		}
 		flushLogs();
 	} else {
-		// Schedule flush in 2 seconds
+		// Schedule flush in 1 second (reduced from 2)
 		if (!flushTimer) {
 			flushTimer = setTimeout(() => {
 				flushTimer = null;
 				flushLogs();
-			}, 2000);
+			}, 1000);
 		}
 	}
 }
@@ -126,12 +140,54 @@ function extractData(args: any[]): any {
  */
 export function setThreadId(threadId: string) {
 	currentThreadId = threadId;
+	originalConsole.log(
+		"🔗 Thread ID set for frontend logging:",
+		threadId,
+	);
+
+	// Send a test log immediately to verify connection
+	originalConsole.log("📤 Sending test log to /api/log/frontend...");
+	fetch("/api/log/frontend", {
+		method: "POST",
+		headers: {
+			"Content-Type": "application/json",
+		},
+		body: JSON.stringify({
+			thread_id: threadId,
+			level: "info",
+			message: "🔗 Frontend logging started for this thread",
+			timestamp: new Date().toISOString(),
+		}),
+	})
+		.then((response) => {
+			originalConsole.log("📥 Test log response received:", response.status, response.statusText);
+			if (response.ok) {
+				originalConsole.log("✅ Test log sent successfully to backend");
+				return response.json();
+			} else {
+				originalConsole.error("❌ Test log failed:", response.status);
+			}
+		})
+		.then((data) => {
+			if (data) {
+				originalConsole.log("📦 Test log response data:", data);
+			}
+		})
+		.catch((error) => {
+			originalConsole.error("❌ Test log error:", error);
+		});
+
+	// Flush any pending logs immediately
+	flushLogs();
 }
 
 /**
  * Initialize console logging interception
  */
 export function initLogger() {
+	// Log initialization to original console
+	originalConsole.log("🚀 Frontend logger initializing...");
+
 	// Intercept console.log
 	console.log = (...args: any[]) => {
 		originalConsole.log(...args);
