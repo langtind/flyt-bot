@@ -2,7 +2,6 @@
 
 import uuid
 import base64
-import logging
 import asyncio
 import re
 import traceback
@@ -35,13 +34,8 @@ from .models import (
 from agent.graph import get_agent, set_checkpointer
 from agent.tools import parse_receipt, extract_travel_info_from_receipts
 from agent.logger import ThreadLogger
+from config.logging import logger
 import json
-
-# Setup logging
-logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
-)
-logger = logging.getLogger(__name__)
 
 
 # Global checkpointer lifecycle management

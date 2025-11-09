@@ -19,6 +19,7 @@ from langchain_core.messages import SystemMessage, AIMessage
 from langgraph.graph import StateGraph, START, END, MessagesState
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.prebuilt import ToolNode
+from config.logging import logger
 
 from .prompts import get_system_prompt
 from .tools import (
@@ -43,6 +44,7 @@ def set_checkpointer(checkpointer: AsyncSqliteSaver):
     """Set the global checkpointer instance (called from FastAPI lifespan)"""
     global _global_checkpointer
     _global_checkpointer = checkpointer
+    logger.info("Checkpointer configured for agent graph")
 
 
 def create_expense_agent():
@@ -113,9 +115,16 @@ def create_expense_agent():
         # Inject system prompt if not present
         if not messages or not isinstance(messages[0], SystemMessage):
             messages = [SystemMessage(content=system_prompt_text)] + messages
+            logger.debug("System prompt injected into conversation")
 
         # LLM decides next action (async for streaming support)
+        logger.debug(f"Agent processing {len(messages)} messages")
         response = await model_with_tools.ainvoke(messages)
+
+        # Log tool calls if any
+        if isinstance(response, AIMessage) and response.tool_calls:
+            tool_names = [tc.get("name") for tc in response.tool_calls]
+            logger.info(f"Agent requesting tools: {tool_names}")
 
         return {"messages": [response]}
 
@@ -135,8 +144,11 @@ def create_expense_agent():
         Returns:
             Updated state with ToolMessages containing results
         """
+        logger.debug("Executing tools...")
         tool_node = ToolNode(tools)
-        return tool_node.invoke(state)
+        result = tool_node.invoke(state)
+        logger.debug("Tool execution completed")
+        return result
 
     # --- Define Conditional Edge ---
 
@@ -159,9 +171,11 @@ def create_expense_agent():
 
         # Check if LLM made tool calls
         if isinstance(last_message, AIMessage) and last_message.tool_calls:
+            logger.debug(f"Routing to tools ({len(last_message.tool_calls)} calls)")
             return "tools"
 
         # No tool calls = conversation is done
+        logger.debug("Routing to end - conversation complete")
         return "end"
 
     # --- Build the Graph ---
@@ -202,6 +216,7 @@ def create_expense_agent():
     # Checkpointer is set via set_checkpointer() during FastAPI startup
 
     if _global_checkpointer is None:
+        logger.error("Checkpointer not initialized - cannot compile agent")
         raise RuntimeError(
             "Checkpointer not initialized. "
             "Ensure FastAPI lifespan has completed startup."
@@ -211,7 +226,9 @@ def create_expense_agent():
 
     # Compile graph with checkpointer
     # This creates the executable agent
+    logger.info("Compiling agent graph with checkpointer")
     agent = workflow.compile(checkpointer=_global_checkpointer)
+    logger.info("Agent graph compiled successfully")
 
     return agent
 
@@ -232,5 +249,8 @@ def get_agent():
     """
     global _agent_cache
     if _agent_cache is None:
+        logger.info("Creating new agent instance (cache miss)")
         _agent_cache = create_expense_agent()
+    else:
+        logger.debug("Returning cached agent instance")
     return _agent_cache

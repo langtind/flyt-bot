@@ -12,6 +12,7 @@ from langgraph.types import interrupt
 from pydantic import BaseModel, Field
 from pypdf import PdfReader
 from PIL import Image
+from config.logging import logger
 
 # Load environment variables
 load_dotenv()
@@ -333,6 +334,7 @@ def parse_receipt(input_data: str) -> ParsedReceipt:
     Returns:
         ParsedReceipt with extracted data (fields may be None if not found)
     """
+    logger.info("Parsing receipt...")
     llm = ChatOpenAI(model="gpt-4o", api_key=os.getenv("OPENAI_API_KEY"))
 
     # Use structured output
@@ -340,6 +342,7 @@ def parse_receipt(input_data: str) -> ParsedReceipt:
 
     # Determine input type
     is_base64_data = _is_base64(input_data)
+    logger.debug(f"Receipt type: {'base64' if is_base64_data else 'text'}")
 
     if is_base64_data:
         # Decode base64
@@ -352,6 +355,7 @@ def parse_receipt(input_data: str) -> ParsedReceipt:
                 text = _extract_text_from_pdf(file_data)
 
                 if len(text) > 50:  # Good text extraction
+                    logger.debug(f"PDF has extractable text ({len(text)} chars) - using text parsing")
                     # Use text-based parsing
                     prompt = f"""Extract receipt information from the following text:
 
@@ -369,6 +373,7 @@ If you cannot find a field, return null for that field.
                     return result
                 else:
                     # Poor/no text extraction - PDF is likely a scanned image
+                    logger.debug("PDF has no extractable text - converting to image for vision parsing")
                     # Convert PDF to image and use vision API instead
                     image_data = _pdf_to_image(file_data)
                     # Now treat it as an image and continue below
@@ -376,7 +381,9 @@ If you cannot find a field, return null for that field.
 
             # Image file (or PDF converted to image) - use vision
             # Compress image first to avoid token limit (171KB → 64KB saves ~100K tokens!)
+            logger.debug("Compressing image for vision API...")
             compressed_data = _compress_image(file_data, max_size_kb=80)
+            logger.debug(f"Image compressed to {len(compressed_data) / 1024:.1f} KB")
 
             # Convert to base64 for vision API
             image_b64 = base64.b64encode(compressed_data).decode("utf-8")
@@ -429,12 +436,15 @@ If you cannot find a specific date field, set it to null. But try hard to find a
             )
 
             # Use vision with structured output
+            logger.debug("Calling vision API for receipt parsing...")
             result = structured_llm.invoke([message])
+            logger.info(f"Receipt parsed: {result.merchant or 'Unknown'} - {result.total} {result.currency or 'NOK'}")
             return result
 
         except Exception as e:
             # If base64 parsing failed, return empty receipt
             # Don't fall through to text parsing with base64 data!
+            logger.error(f"Failed to parse receipt: {e}")
             return ParsedReceipt(
                 merchant=None,
                 date=None,
@@ -515,6 +525,7 @@ def extract_travel_info_from_receipts(receipts_json: str) -> dict:
     """
     import json
 
+    logger.info("Extracting travel info from receipts using AI reflection...")
     llm = ChatOpenAI(model="gpt-4o", temperature=0)
     structured_llm = llm.with_structured_output(TravelInfoExtraction)
 
@@ -555,7 +566,9 @@ CRITICAL INSTRUCTIONS:
     result = structured_llm.invoke(prompt)
 
     # Convert Pydantic model to dict
-    return result.model_dump()
+    result_dict = result.model_dump()
+    logger.info(f"Travel info extracted: {result_dict.get('destination', 'Unknown')} - confidence: {result_dict.get('confidence', 'unknown')}")
+    return result_dict
 
 
 @tool
@@ -630,6 +643,8 @@ def ask_user(
     Ask the user for information with optional structured sub-questions.
     Pauses agent execution until user responds.
 
+    Logger note: This tool triggers a human-in-the-loop interrupt.
+
     This tool triggers Human-in-the-Loop (HIL) interrupt following LangGraph pattern.
     The agent will pause and wait for the user to provide an answer via the API.
 
@@ -676,10 +691,15 @@ def ask_user(
     # Add clarifications if provided
     if clarifications:
         payload["clarifications"] = clarifications
+        logger.info(f"Asking user: {question} (with {len(clarifications)} clarifications)")
+    else:
+        logger.info(f"Asking user: {question}")
 
     # LangGraph interrupt - pauses execution and returns control to caller
     # When agent is resumed with Command(resume=<answer>), this returns the answer
+    logger.debug("Triggering interrupt for human-in-the-loop...")
     response = interrupt(payload)
+    logger.info(f"User responded (answer length: {len(str(response))} chars)")
 
     return response
 
@@ -721,10 +741,13 @@ def convert_currency(
             "rate_date": "2025-01-03"
         }
     """
+    logger.info(f"Converting {amount} {from_currency} to {to_currency} (date: {date})")
+
     # Check cache first
     cache_key = (from_currency, to_currency, date)
     if cache_key in _currency_rate_cache:
         cached_data = _currency_rate_cache[cache_key]
+        logger.debug(f"Using cached exchange rate: {cached_data['rate']}")
         # Use cached rate but recalculate amount (amount may differ)
         return {
             "original_amount": amount,
@@ -739,11 +762,13 @@ def convert_currency(
     url = f"https://api.frankfurter.app/{date}"
     params = {"from": from_currency, "to": to_currency}
 
+    logger.debug(f"Fetching exchange rate from Frankfurter API: {url}")
     try:
         response = requests.get(url, params=params, timeout=30)
         response.raise_for_status()
         rates_data = response.json()
     except requests.RequestException as e:
+        logger.error(f"Failed to fetch exchange rates: {e}")
         raise ValueError(f"Failed to fetch exchange rates: {e}")
 
     rate = rates_data.get("rates", {}).get(to_currency)
@@ -756,6 +781,7 @@ def convert_currency(
 
     # Cache the rate
     _currency_rate_cache[cache_key] = {"rate": rate, "rate_date": actual_date}
+    logger.info(f"Exchange rate: 1 {from_currency} = {rate} {to_currency} (date: {actual_date})")
 
     return {
         "original_amount": amount,
@@ -777,6 +803,8 @@ def validate_expense_data(
     Checks for missing information, unreasonable amounts, and inconsistencies.
     Returns validation result with issues that need clarification.
 
+    Logger note: Critical validation step before report generation.
+
     Args:
         receipts: List of parsed receipts
         travel_data: Travel information (purpose, destination, transport, etc.)
@@ -796,12 +824,14 @@ def validate_expense_data(
         )
         → {"status": "ok", "issues": [], "warnings": []}
     """
+    logger.info(f"Validating expense data: {len(receipts)} receipts, destination={travel_data.get('destination', 'N/A')}")
     issues = []
     warnings = []
 
     # Check required metadata
     if not metadata.get("navn"):
         issues.append("Mangler navn på den reisende")
+        logger.warning("Validation issue: Missing navn")
 
     # Check required travel data
     if not travel_data.get("purpose"):
@@ -897,8 +927,10 @@ def validate_expense_data(
     # Determine status
     if issues:
         status = "needs_clarification"
+        logger.warning(f"Validation failed: {len(issues)} issues, {len(warnings)} warnings")
     else:
         status = "ok"
+        logger.info(f"Validation passed ({len(warnings)} warnings)")
 
     return {"status": status, "issues": issues, "warnings": warnings}
 
@@ -1078,6 +1110,8 @@ def generate_pdf(
 ) -> str:
     """
     Generate professional PDF expense report from markdown and data.
+
+    Logger note: Creates PDF file with reportlab.
 
     Creates a PDF file with proper formatting, tables, and Norwegian compliance.
     Uses reportlab for PDF generation.
@@ -1523,7 +1557,9 @@ def generate_pdf(
                         story.append(Paragraph(f"<i>Kunne ikke vise vedlegg: {e}</i>", normal_style))
 
     # Build PDF
+    logger.info(f"Building PDF report: {output_path}")
     doc.build(story)
+    logger.info(f"PDF generated successfully: {output_path}")
 
     # Clean up temp files AFTER PDF is built
     import os
@@ -1547,6 +1583,8 @@ def export_json(
 ) -> str:
     """
     Export expense report data as structured JSON using strict Pydantic validation.
+
+    Logger note: Creates type-safe JSON export.
 
     Creates a TYPE-SAFE JSON file with all expense data for further processing,
     integration with accounting systems, or data analysis.
@@ -1664,8 +1702,10 @@ def export_json(
 
     # Write to file using Pydantic's model_dump_json for guaranteed valid JSON
     # exclude_none=True removes null fields for cleaner output
+    logger.info(f"Exporting JSON to: {output_path}")
     with open(output_path, "w", encoding="utf-8") as f:
         f.write(export_data.model_dump_json(indent=2, exclude_none=True))
+    logger.info(f"JSON exported successfully: {output_path}")
 
     return output_path
 
@@ -1732,6 +1772,8 @@ def finalize_pdf_and_json(
 
     ONLY call this AFTER user has approved the markdown preview from generate_report_preview!
 
+    Logger note: Final step - generates PDF and JSON files.
+
     Generates:
     - PDF file (reiseregning.pdf) - saved in thread-specific folder
     - JSON file (reiseregning.json) - saved in thread-specific folder
@@ -1762,10 +1804,12 @@ def finalize_pdf_and_json(
 
     # Get thread_id from metadata (fallback to "default" if not provided)
     thread_id = metadata.get("thread_id", "default")
+    logger.info(f"Finalizing PDF and JSON for thread: {thread_id}")
 
     # Create output directory structure: files/{thread_id}/outputs/
     output_dir = Path("../files") / thread_id / "outputs"
     output_dir.mkdir(parents=True, exist_ok=True)
+    logger.debug(f"Output directory: {output_dir}")
 
     # Define output paths
     pdf_filename = "reiseregning.pdf"
@@ -1798,6 +1842,8 @@ def finalize_pdf_and_json(
     # Return download URLs instead of file paths
     pdf_url = f"/files/{thread_id}/outputs/{pdf_filename}"
     json_url = f"/files/{thread_id}/outputs/{json_filename}"
+
+    logger.info(f"Report finalized successfully - PDF: {pdf_url}, JSON: {json_url}")
 
     return {
         "status": "success",
